@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>جرد المستودعات — جدار الساطع</title>
+<meta name="robots" content="noindex,nofollow">
+<style>
+:root{--navy:#0b3d91;--navy2:#1f4e9c;--gold:#e8b923;--bg:#f4f6fa;--line:#d5dbe6;--red:#c00000;--green:#127a3a}
+*{box-sizing:border-box}
+body{margin:0;font-family:Tahoma,Arial,sans-serif;background:var(--bg);color:#1b1b1b;font-size:15px}
+header{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.top{display:flex;align-items:center;gap:10px;padding:10px 14px;flex-wrap:wrap}
+.top h1{font-size:17px;margin:0;flex:1;min-width:180px}
+.top h1 small{display:block;font-weight:normal;font-size:12px;opacity:.8}
+.tabs{display:flex;gap:6px}
+.tabs button{border:0;border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer;background:rgba(255,255,255,.15);color:#fff}
+.tabs button.on{background:var(--gold);color:#000;font-weight:bold}
+.bar{display:flex;gap:8px;padding:8px 14px;background:#fff;border-bottom:1px solid var(--line);flex-wrap:wrap;align-items:center}
+.bar input[type=search]{flex:1;min-width:200px;padding:10px 12px;border:2px solid var(--navy);border-radius:10px;font:inherit;font-size:16px}
+.bar select{padding:9px;border:1px solid var(--line);border-radius:8px;font:inherit;max-width:260px}
+.prog{height:6px;background:#e3e8f1}.prog div{height:100%;background:var(--gold);transition:width .3s}
+.stat{font-size:13px;color:#444;padding:6px 14px;background:#fff;border-bottom:1px solid var(--line);display:flex;gap:14px;flex-wrap:wrap}
+.stat b{color:var(--navy)}
+.wrap{display:flex;gap:0}
+nav{width:270px;flex-shrink:0;background:#fff;border-left:1px solid var(--line);height:calc(100vh - 170px);overflow:auto;position:sticky;top:170px}
+nav a{display:flex;justify-content:space-between;gap:6px;padding:9px 12px;border-bottom:1px solid #eef1f6;color:#222;text-decoration:none;font-size:14px;cursor:pointer}
+nav a:hover,nav a.on{background:#eaf0fb}
+nav a .c{font-size:12px;color:#666;white-space:nowrap}
+nav a.done .c{color:var(--green);font-weight:bold}
+main{flex:1;padding:10px 14px 80px;min-width:0}
+.cat{margin:14px 0 6px;font-size:16px;font-weight:bold;color:var(--navy);border-bottom:3px solid var(--gold);padding-bottom:4px}
+.grp{background:var(--navy2);color:#fff;padding:7px 10px;border-radius:6px 6px 0 0;margin-top:10px;font-weight:bold;font-size:14px}
+.grp span{font-weight:normal;opacity:.8}
+.item{display:grid;grid-template-columns:1fr 90px 120px 80px;gap:8px;align-items:center;background:#fff;padding:8px 10px;border:1px solid var(--line);border-top:0}
+.item .code{font-weight:bold;color:var(--navy);font-size:14px}
+.item .name{font-size:14px;line-height:1.5}
+.item .unit{font-size:12px;color:#777}
+.item .sys{text-align:center;font-weight:bold}
+.item .sys small{display:block;font-weight:normal;font-size:11px;color:#777}
+.neg{color:var(--red)}
+.item input.q{width:100%;padding:9px;font-size:17px;text-align:center;border:2px solid #b8c4d9;border-radius:8px;font-family:inherit}
+.item input.q:focus{outline:none;border-color:var(--gold);background:#fffbea}
+.item.counted{background:#f1fbf4}
+.item.counted input.q{border-color:var(--green)}
+.diff{text-align:center;font-weight:bold;font-size:14px}
+.diff.p{color:var(--green)}.diff.m{color:var(--red)}.diff.z{color:#888}
+.note{grid-column:2/-1}
+.note input{width:100%;padding:6px 8px;border:1px dashed #c9d2e2;border-radius:6px;font:inherit;font-size:13px;background:transparent}
+.btn{border:0;border-radius:8px;padding:9px 12px;font:inherit;cursor:pointer;background:var(--navy);color:#fff}
+.btn.g{background:var(--gold);color:#000}
+.btn.o{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+.empty{padding:30px;text-align:center;color:#666}
+.hl{background:#ffe58a}
+#menuBtn{display:none}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:.3s;z-index:50}
+.toast.show{opacity:1}
+dialog{border:0;border-radius:12px;max-width:420px;width:92%}
+dialog label{display:block;margin:8px 0 4px;font-size:14px}
+dialog input{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;font:inherit}
+@media(max-width:820px){
+ #menuBtn{display:inline-block}
+ nav{position:fixed;top:0;right:0;height:100vh;z-index:40;transform:translateX(100%);transition:.25s;box-shadow:-4px 0 12px rgba(0,0,0,.2)}
+ nav.open{transform:none}
+ .item{grid-template-columns:1fr 84px;grid-template-areas:"name name" "sys q" "diff q" "note note"}
+ .item .code{display:inline}
+ .item .nm{grid-area:name}
+ .item .sys{grid-area:sys;text-align:right}
+ .item .qc{grid-area:q}
+ .item .diff{grid-area:diff;text-align:right}
+ .note{grid-area:note}
+}
+@media print{header,.bar,nav,.stat,.prog,.note input{display:none}.wrap{display:block}.item{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header>
+ <div class="top">
+  <button class="btn o" id="menuBtn" style="background:#fff">☰ الأقسام</button>
+  <h1>جرد ومعاينة المستودعات — شركة جدار الساطع التجارية<small id="sub">رصيد النظام بتاريخ …</small></h1>
+  <div class="tabs" id="tabs"></div>
+ </div>
+ <div class="bar">
+  <input type="search" id="q" placeholder="ابحث برقم الصنف أو اسمه… (مثال: رول نمري، 1010)" autocomplete="off">
+  <select id="filter">
+   <option value="all">كل الأصناف</option>
+   <option value="todo">لم تُجرد بعد</option>
+   <option value="done">تم جردها</option>
+   <option value="diff">فيها فرق</option>
+   <option value="neg">رصيدها سالب بالنظام</option>
+  </select>
+  <button class="btn g" id="exportBtn">⬇ تصدير الجرد (Excel)</button>
+  <button class="btn o" id="infoBtn">بيانات الجرد</button>
+ </div>
+ <div class="prog"><div id="pbar" style="width:0"></div></div>
+</header>
+<div class="stat" id="stat"></div>
+<div class="wrap">
+ <nav id="nav"></nav>
+ <main id="main"><div class="empty">جاري التحميل…</div></main>
+</div>
+<dialog id="dlg">
+ <h3 style="margin-top:0;color:#0b3d91">بيانات الجرد</h3>
+ <label>القائم بالجرد</label><input id="iCounter">
+ <label>تاريخ الجرد</label><input id="iDate" type="date">
+ <label>المراجع</label><input id="iReviewer">
+ <p style="font-size:12px;color:#666">الكميات تُحفظ تلقائياً في هذا الجهاز والمتصفح. صدّر الملف بعد الانتهاء وأرسله للإدارة.</p>
+ <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">
+  <button class="btn" id="saveInfo">حفظ</button>
+  <button class="btn o" id="clearBtn" style="color:#c00000;border-color:#c00000">مسح جرد هذا المستودع</button>
+ </div>
+</dialog>
+<div class="toast" id="toast"></div>
+<script>
+const $=s=>document.querySelector(s);
+let D,W=0,state={},info={};
+const KEY=()=>'jard_'+D.date+'_'+W;
+const norm=s=>String(s).replace(/[إأآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ً-ْـ‏]/g,'').toLowerCase();
+function load(){try{state=JSON.parse(localStorage.getItem(KEY())||'{}')}catch(e){state={}}
+ try{info=JSON.parse(localStorage.getItem('jard_info')||'{}')}catch(e){info={}}}
+function save(){try{localStorage.setItem(KEY(),JSON.stringify(state))}catch(e){}}
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),1800)}
+const fmt=n=>(Math.round(n*100)/100).toLocaleString('en-US');
+let items=[];
+fetch('data.json').then(r=>r.json()).then(d=>{D=d;$('#sub').textContent='رصيد النظام بتاريخ '+d.date+' — '+d.items.length+' سطر';
+ $('#tabs').innerHTML=d.wh.map((w,i)=>`<button data-w="${i}">${w}</button>`).join('');
+ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{W=+b.dataset.w;init()});
+ init()});
+function init(){load();document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',+b.dataset.w===W));
+ items=D.items.filter(x=>x[0]===W).map(x=>({cat:x[1],grp:x[2],code:x[3],name:x[4],unit:x[5],sys:x[6],k:norm(x[3]+' '+x[4])}));
+ render()}
+function counted(it){const s=state[it.code];return s&&s.q!==''&&s.q!=null}
+function render(){
+ const q=norm($('#q').value.trim()),f=$('#filter').value;
+ const terms=q.split(/\s+/).filter(Boolean);
+ let list=items.filter(it=>terms.every(t=>it.k.includes(t)));
+ if(f==='todo')list=list.filter(it=>!counted(it));
+ if(f==='done')list=list.filter(counted);
+ if(f==='diff')list=list.filter(it=>counted(it)&&+state[it.code].q!==it.sys);
+ if(f==='neg')list=list.filter(it=>it.sys<0);
+ // nav
+ const byCat={};items.forEach(it=>{(byCat[it.cat]=byCat[it.cat]||{t:0,d:0});byCat[it.cat].t++;if(counted(it))byCat[it.cat].d++});
+ $('#nav').innerHTML=D.cats.map((c,i)=>byCat[i]?`<a data-c="${i}" class="${byCat[i].d===byCat[i].t?'done':''}"><span>${c}</span><span class="c">${byCat[i].d}/${byCat[i].t}</span></a>`:'').join('');
+ document.querySelectorAll('#nav a').forEach(a=>a.onclick=()=>{const el=document.getElementById('cat'+a.dataset.c);
+  if(!el){$('#q').value='';$('#filter').value='all';render();setTimeout(()=>a.onclick(),50);return}
+  window.scrollTo({top:el.getBoundingClientRect().top+scrollY-175,behavior:'smooth'});$('#nav').classList.remove('open')});
+ // stats
+ const done=items.filter(counted),dif=done.filter(it=>+state[it.code].q!==it.sys);
+ $('#stat').innerHTML=`<span>المستودع: <b>${D.wh[W]}</b></span><span>تم جرد <b>${done.length}</b> من <b>${items.length}</b></span><span>فيها فرق: <b class="neg">${dif.length}</b></span><span>المعروض: <b>${list.length}</b></span>`+(info.counter?`<span>القائم بالجرد: <b>${info.counter}</b></span>`:'');
+ $('#pbar').style.width=(items.length?done.length*100/items.length:0)+'%';
+ // list
+ const LIM=terms.length||f!=='all'?100000:100000;
+ let h='',pc=-1,pg=null,gcount={};
+ list.forEach(it=>{const k=it.cat+'|'+it.grp;gcount[k]=(gcount[k]||0)+1});
+ list.slice(0,LIM).forEach(it=>{
+  if(it.cat!==pc){h+=`<div class="cat" id="cat${it.cat}">${D.cats[it.cat]}</div>`;pc=it.cat;pg=null}
+  if(it.grp!==pg){h+=`<div class="grp">${it.grp} <span>(${gcount[it.cat+'|'+it.grp]}) — ${D.cats[it.cat]}</span></div>`;pg=it.grp}
+  const s=state[it.code]||{},c=counted(it),d=c?(+s.q-it.sys):null;
+  h+=`<div class="item ${c?'counted':''}" data-code="${it.code}">
+   <div class="nm"><span class="code">${it.code}</span> — <span class="name">${esc(it.name)}</span> <span class="unit">(${esc(it.unit||'')})</span></div>
+   <div class="sys ${it.sys<0?'neg':''}"><small>بالنظام</small>${fmt(it.sys)}</div>
+   <div class="qc"><input class="q" type="number" inputmode="decimal" step="any" placeholder="الفعلي" value="${c?s.q:''}"></div>
+   <div class="diff ${d==null?'':d>0?'p':d<0?'m':'z'}">${d==null?'':(d>0?'+':'')+fmt(d)}</div>
+   <div class="note"><input class="n" placeholder="ملاحظة معاينة (تالف، ناقص، مكان مختلف…)" value="${esc(s.n||'')}"></div>
+  </div>`});
+ $('#main').innerHTML=h||'<div class="empty">لا توجد أصناف مطابقة</div>';
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+$('#main').addEventListener('input',e=>{const row=e.target.closest('.item');if(!row)return;const code=row.dataset.code;
+ const s=state[code]=state[code]||{};
+ if(e.target.classList.contains('q')){s.q=e.target.value;s.t=new Date().toISOString();
+  const it=items.find(x=>String(x.code)===code),c=s.q!=='',d=c?(+s.q-it.sys):null;
+  row.classList.toggle('counted',c);const de=row.querySelector('.diff');de.className='diff '+(d==null?'':d>0?'p':d<0?'m':'z');de.textContent=d==null?'':(d>0?'+':'')+fmt(d)}
+ if(e.target.classList.contains('n'))s.n=e.target.value;
+ if((s.q===''||s.q==null)&&!s.n)delete state[code];
+ save();clearTimeout(window._st);window._st=setTimeout(updStats,400)});
+$('#main').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('q')){e.preventDefault();const all=[...document.querySelectorAll('input.q')];const i=all.indexOf(e.target);if(all[i+1]){all[i+1].focus();all[i+1].select()}}});
+function updStats(){const sy=scrollY,f=document.activeElement;const code=f&&f.closest('.item')?f.closest('.item').dataset.code:null;const cls=f?f.className:'';
+ // light refresh: only stats + nav
+ const done=items.filter(counted),dif=done.filter(it=>+state[it.code].q!==it.sys);
+ $('#pbar').style.width=(done.length*100/items.length)+'%';
+ const byCat={};items.forEach(it=>{(byCat[it.cat]=byCat[it.cat]||{t:0,d:0});byCat[it.cat].t++;if(counted(it))byCat[it.cat].d++});
+ document.querySelectorAll('#nav a').forEach(a=>{const b=byCat[a.dataset.c];a.querySelector('.c').textContent=b.d+'/'+b.t;a.classList.toggle('done',b.d===b.t)});
+ const st=$('#stat').children;st[1].innerHTML=`تم جرد <b>${done.length}</b> من <b>${items.length}</b>`;st[2].innerHTML=`فيها فرق: <b class="neg">${dif.length}</b>`}
+let tq;$('#q').addEventListener('input',()=>{clearTimeout(tq);tq=setTimeout(()=>{render();scrollTo(0,0)},200)});
+$('#filter').onchange=()=>{render();scrollTo(0,0)};
+$('#menuBtn').onclick=()=>$('#nav').classList.toggle('open');
+$('#infoBtn').onclick=()=>{$('#iCounter').value=info.counter||'';$('#iDate').value=info.date||new Date().toISOString().slice(0,10);$('#iReviewer').value=info.reviewer||'';$('#dlg').showModal()};
+$('#saveInfo').onclick=()=>{info={counter:$('#iCounter').value,date:$('#iDate').value,reviewer:$('#iReviewer').value};try{localStorage.setItem('jard_info',JSON.stringify(info))}catch(e){};$('#dlg').close();render();toast('تم الحفظ')};
+$('#clearBtn').onclick=()=>{if(confirm('مسح كل كميات الجرد المدخلة لمستودع '+D.wh[W]+'؟')){state={};save();$('#dlg').close();render();toast('تم المسح')}};
+$('#dlg').addEventListener('click',e=>{if(e.target.id==='dlg')$('#dlg').close()});
+$('#exportBtn').onclick=()=>{
+ const rows=[['المستودع','التصنيف','المجموعة','رقم الصنف','اسم الصنف','الوحدة','الكمية بالنظام','الكمية الفعلية','الفرق','ملاحظات','وقت الإدخال']];
+ items.forEach(it=>{const s=state[it.code]||{},c=counted(it);rows.push([D.wh[W],D.cats[it.cat],it.grp,it.code,it.name,it.unit,it.sys,c?+s.q:'',c?(+s.q-it.sys):'',s.n||'',s.t?new Date(s.t).toLocaleString('en-GB'):''])});
+ rows.push([]);rows.push(['القائم بالجرد',info.counter||'','','تاريخ الجرد',info.date||'','','المراجع',info.reviewer||'']);
+ const csv='﻿'+rows.map(r=>r.map(v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+ a.download='جرد_'+D.wh[W]+'_'+(info.date||new Date().toISOString().slice(0,10))+'.csv';a.click();toast('تم تصدير الملف')};
+</script>
+</body>
+</html>
