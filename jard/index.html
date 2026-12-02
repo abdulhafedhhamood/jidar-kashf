@@ -19,6 +19,8 @@ header{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;box-sh
 .tabs button.on{background:var(--gold);color:#000;font-weight:bold}
 .bar{display:flex;gap:8px;padding:8px 14px;background:#fff;border-bottom:1px solid var(--line);flex-wrap:wrap;align-items:center}
 .bar input[type=search]{flex:1;min-width:200px;padding:10px 12px;border:2px solid var(--navy);border-radius:10px;font:inherit;font-size:16px}
+.dayp{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--navy);font-weight:bold}
+.dayp input{padding:8px;border:2px solid var(--gold);border-radius:8px;font:inherit}
 .bar select{padding:9px;border:1px solid var(--line);border-radius:8px;font:inherit;max-width:260px}
 .prog{height:6px;background:#e3e8f1}.prog div{height:100%;background:var(--gold);transition:width .3s}
 .stat{font-size:13px;color:#444;padding:6px 14px;background:#fff;border-bottom:1px solid var(--line);display:flex;gap:14px;flex-wrap:wrap}
@@ -91,6 +93,7 @@ dialog input{width:100%;padding:9px;border:1px solid var(--line);border-radius:8
    <option value="diff">فيها فرق</option>
    <option value="neg">رصيدها سالب بالنظام</option>
   </select>
+  <label class="dayp">يوم الجرد: <input type="date" id="dayPick"></label>
   <select id="day"><option value="">كل أيام الجرد</option></select>
   <button class="btn g" id="exportBtn">⬇ تصدير الجرد (Excel)</button>
   <button class="btn o" id="infoBtn">بيانات الجرد</button>
@@ -134,7 +137,8 @@ const dayOf=t=>{if(!t)return '';const d=new Date(t);return d.getFullYear()+'-'+S
 const dayLabel=k=>{const [y,m,d]=k.split('-');const n=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'][new Date(+y,+m-1,+d).getDay()];return n+' '+d+'-'+m+'-'+y};
 function fillDays(){const sel=$('#day'),cur=sel.value,c={};items.forEach(it=>{if(counted(it)){const k=dayOf(state[it.code].t)||'بدون تاريخ';c[k]=(c[k]||0)+1}});
  const ks=Object.keys(c).sort().reverse();sel.innerHTML='<option value="">كل أيام الجرد</option>'+ks.map(k=>`<option value="${k}">${k==='بدون تاريخ'?k:dayLabel(k)} (${c[k]})</option>`).join('');
- sel.value=ks.includes(cur)?cur:''}
+ if(cur&&!ks.includes(cur)){sel.innerHTML+=`<option value="${cur}">${dayLabel(cur)} (0)</option>`}
+ sel.value=cur;$('#dayPick').value=/^\d{4}-/.test(cur)?cur:''}
 const fmt=n=>(Math.round(n*100)/100).toLocaleString('en-US');
 let items=[];
 fetch('data.json?v='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(d=>{D=d;$('#sub').textContent='رصيد النظام بتاريخ '+d.date+' — '+d.items.length+' سطر';
@@ -180,7 +184,7 @@ function render(){
    <div class="diff ${d==null?'':d>0?'p':d<0?'m':'z'}">${d==null?'':(d>0?'+':'')+fmt(d)}</div>
    <div class="note"><input class="n" placeholder="ملاحظة معاينة (تالف، ناقص، مكان مختلف…)" value="${esc(s.n||'')}"></div>
   </div>`});
- $('#main').innerHTML=h||'<div class="empty">لا توجد أصناف مطابقة</div>';
+ $('#main').innerHTML=h||('<div class="empty">'+($('#day').value?'لا توجد أصناف مجرودة في يوم '+($('#day').value.includes('-')&&/^\d{4}/.test($('#day').value)?dayLabel($('#day').value):$('#day').value)+' في هذا الجهاز':'لا توجد أصناف مطابقة')+'</div>');
 }
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 $('#main').addEventListener('input',e=>{const row=e.target.closest('.item');if(!row)return;const code=row.dataset.code;
@@ -202,6 +206,7 @@ function updStats(){const sy=scrollY,f=document.activeElement;const code=f&&f.cl
 let tq;$('#q').addEventListener('input',()=>{clearTimeout(tq);tq=setTimeout(()=>{render();scrollTo(0,0)},200)});
 $('#filter').onchange=()=>{render();scrollTo(0,0)};
 $('#day').onchange=()=>{render();scrollTo(0,0)};
+$('#dayPick').onchange=()=>{const v=$('#dayPick').value;const sel=$('#day');if(v&&![...sel.options].some(o=>o.value===v))sel.innerHTML+=`<option value="${v}">${v}</option>`;sel.value=v;render();scrollTo(0,0)};
 $('#menuBtn').onclick=()=>$('#nav').classList.toggle('open');
 $('#infoBtn').onclick=()=>{$('#iCounter').value=info.counter||'';$('#iDate').value=info.date||new Date().toISOString().slice(0,10);$('#iReviewer').value=info.reviewer||'';$('#dlg').showModal()};
 $('#saveInfo').onclick=()=>{info={counter:$('#iCounter').value,date:$('#iDate').value,reviewer:$('#iReviewer').value};try{localStorage.setItem('jard_info',JSON.stringify(info))}catch(e){};$('#dlg').close();render();toast('تم الحفظ')};
