@@ -48,6 +48,12 @@ main{flex:1;padding:10px 14px 80px;min-width:0}
 .item.counted{background:#f1fbf4}
 .item.counted input.q{border-color:var(--green)}
 .diff{text-align:center;font-weight:bold;font-size:14px}
+.item.settled{background:#eef3fb}
+.item.settled input.q{border-color:#7a93c4;background:#f6f8fc}
+.diff.s{color:#1f4e9c;font-size:13px}
+.note{display:flex;gap:6px;align-items:center}
+.stb{white-space:nowrap;border:1px solid #1f4e9c;background:#fff;color:#1f4e9c;border-radius:6px;padding:5px 9px;font:inherit;font-size:12px;cursor:pointer}
+.stb.on{background:#1f4e9c;color:#fff}
 .diff.p{color:var(--green)}.diff.m{color:var(--red)}.diff.z{color:#888}
 .note{grid-column:2/-1}
 .note input{width:100%;padding:6px 8px;border:1px dashed #c9d2e2;border-radius:6px;font:inherit;font-size:13px;background:transparent}
@@ -90,11 +96,14 @@ dialog input{width:100%;padding:9px;border:1px solid var(--line);border-radius:8
    <option value="all">كل الأصناف</option>
    <option value="todo">لم تُجرد بعد</option>
    <option value="done">تم جردها</option>
-   <option value="diff">فيها فرق</option>
+   <option value="diff">فيها فرق (غير مُسوّاة)</option>
    <option value="neg">رصيدها سالب بالنظام</option>
+   <option value="pend">مجرودة — بانتظار التسوية</option>
+   <option value="st">تمت تسويتها في النظام</option>
   </select>
   <label class="dayp">يوم الجرد: <input type="date" id="dayPick"></label>
   <select id="day"><option value="">كل أيام الجرد</option></select>
+  <button class="btn o" id="bulkSt" title="تحديد كل الأصناف المجرودة المعروضة حالياً كمُسوّاة في النظام">✔ تسوية المعروض</button>
   <button class="btn g" id="exportBtn">⬇ تصدير الجرد (Excel)</button>
   <button class="btn o" id="infoBtn">بيانات الجرد</button>
  </div>
@@ -130,6 +139,9 @@ function load(){state={};
     for(const c in old){const o=old[c],n=state[c];if(!o)continue;
      if(!n||((n.q===''||n.q==null)&&!n.n)||(o.t&&n.t&&o.t>n.t&&!n._m)){state[c]=o}}}}
    localStorage.setItem(KEY(),JSON.stringify(state))}catch(e){}
+ try{(D.settled||[]).forEach(b=>{if(b.w!==W)return;const mk='jard_imp_'+b.id;if(localStorage.getItem(mk))return;
+   b.items.forEach(e=>{const n=state[e.c];if(!n||!n.t||n.t<=e.t)state[e.c]={q:e.q,t:e.t,n:e.n||(n&&n.n)||'',st:b.st}});
+   localStorage.setItem(mk,'1');localStorage.setItem(KEY(),JSON.stringify(state))})}catch(e){}
  try{info=JSON.parse(localStorage.getItem('jard_info')||'{}')}catch(e){info={}}}
 function save(){try{localStorage.setItem(KEY(),JSON.stringify(state))}catch(e){}}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),1800)}
@@ -149,13 +161,17 @@ function init(){load();document.querySelectorAll('#tabs button').forEach(b=>b.cl
  items=D.items.filter(x=>x[0]===W).map(x=>({cat:x[1],grp:x[2],code:x[3],name:x[4],unit:x[5],sys:x[6],k:norm(x[3]+' '+x[4])}));
  render()}
 function counted(it){const s=state[it.code];return s&&s.q!==''&&s.q!=null}
+function settled(it){const s=state[it.code];return !!(s&&s.st&&counted(it))}
 function render(){
  const q=norm($('#q').value.trim()),f=$('#filter').value;
  const terms=q.split(/\s+/).filter(Boolean);
  let list=items.filter(it=>terms.every(t=>it.k.includes(t)));
  if(f==='todo')list=list.filter(it=>!counted(it));
  if(f==='done')list=list.filter(counted);
- if(f==='diff')list=list.filter(it=>counted(it)&&+state[it.code].q!==it.sys);
+ if(f==='diff')list=list.filter(it=>counted(it)&&!settled(it)&&+state[it.code].q!==it.sys);
+ if(f==='pend')list=list.filter(it=>counted(it)&&!settled(it));
+ if(f==='st')list=list.filter(settled);
+ window._list=list;
  if(f==='neg')list=list.filter(it=>it.sys<0);
  fillDays();const dy=$('#day').value;
  if(dy)list=list.filter(it=>counted(it)&&(dayOf(state[it.code].t)||'بدون تاريخ')===dy);
@@ -166,8 +182,8 @@ function render(){
   if(!el){$('#q').value='';$('#filter').value='all';render();setTimeout(()=>a.onclick(),50);return}
   window.scrollTo({top:el.getBoundingClientRect().top+scrollY-175,behavior:'smooth'});$('#nav').classList.remove('open')});
  // stats
- const done=items.filter(counted),dif=done.filter(it=>+state[it.code].q!==it.sys);
- $('#stat').innerHTML=`<span>المستودع: <b>${D.wh[W]}</b></span><span>تم جرد <b>${done.length}</b> من <b>${items.length}</b></span><span>فيها فرق: <b class="neg">${dif.length}</b></span><span>المعروض: <b>${list.length}</b></span>`+(info.counter?`<span>القائم بالجرد: <b>${info.counter}</b></span>`:'');
+ const done=items.filter(counted),dif=done.filter(it=>!settled(it)&&+state[it.code].q!==it.sys),stl=done.filter(settled);
+ $('#stat').innerHTML=`<span>المستودع: <b>${D.wh[W]}</b></span><span>تم جرد <b>${done.length}</b> من <b>${items.length}</b></span><span>فيها فرق: <b class="neg">${dif.length}</b></span><span>تمت تسويتها: <b style="color:#127a3a">${stl.length}</b></span><span>المعروض: <b>${list.length}</b></span>`+(info.counter?`<span>القائم بالجرد: <b>${info.counter}</b></span>`:'');
  $('#pbar').style.width=(items.length?done.length*100/items.length:0)+'%';
  // list
  const LIM=terms.length||f!=='all'?100000:100000;
@@ -176,29 +192,33 @@ function render(){
  list.slice(0,LIM).forEach(it=>{
   if(it.cat!==pc){h+=`<div class="cat" id="cat${it.cat}">${D.cats[it.cat]}</div>`;pc=it.cat;pg=null}
   if(it.grp!==pg){h+=`<div class="grp">${it.grp} <span>(${gcount[it.cat+'|'+it.grp]}) — ${D.cats[it.cat]}</span></div>`;pg=it.grp}
-  const s=state[it.code]||{},c=counted(it),d=c?(+s.q-it.sys):null;
-  h+=`<div class="item ${c?'counted':''}" data-code="${it.code}">
+  const s=state[it.code]||{},c=counted(it),st=settled(it),d=c?(+s.q-it.sys):null;
+  h+=`<div class="item ${c?'counted':''} ${st?'settled':''}" data-code="${it.code}">
    <div class="nm"><span class="code">${it.code}</span> — <span class="name">${esc(it.name)}</span> <span class="unit">(${esc(it.unit||'')})</span>${c&&s.t?`<span class="when">✓ جُرد ${new Date(s.t).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</span>`:''}</div>
    <div class="sys ${it.sys<0?'neg':''}"><small>بالنظام</small>${fmt(it.sys)}</div>
    <div class="qc"><input class="q" type="number" inputmode="decimal" step="any" placeholder="الفعلي" value="${c?s.q:''}"></div>
-   <div class="diff ${d==null?'':d>0?'p':d<0?'m':'z'}">${d==null?'':(d>0?'+':'')+fmt(d)}</div>
-   <div class="note"><input class="n" placeholder="ملاحظة معاينة (تالف، ناقص، مكان مختلف…)" value="${esc(s.n||'')}"></div>
+   <div class="diff ${st?'s':d==null?'':d>0?'p':d<0?'m':'z'}">${st?'مُسوّى':d==null?'':(d>0?'+':'')+fmt(d)}</div>
+   <div class="note"><input class="n" placeholder="ملاحظة معاينة (تالف، ناقص، مكان مختلف…)" value="${esc(s.n||'')}">${c?`<button class="stb ${st?'on':''}">${st?'✔ تمت التسوية':'تحديد كمُسوّى'}</button>`:''}</div>
   </div>`});
  $('#main').innerHTML=h||('<div class="empty">'+($('#day').value?'لا توجد أصناف مجرودة في يوم '+($('#day').value.includes('-')&&/^\d{4}/.test($('#day').value)?dayLabel($('#day').value):$('#day').value)+' في هذا الجهاز':'لا توجد أصناف مطابقة')+'</div>');
 }
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 $('#main').addEventListener('input',e=>{const row=e.target.closest('.item');if(!row)return;const code=row.dataset.code;
  const s=state[code]=state[code]||{};
- if(e.target.classList.contains('q')){s.q=e.target.value;s.t=new Date().toISOString();
+ if(e.target.classList.contains('q')){s.q=e.target.value;s.t=new Date().toISOString();if(s.st){delete s.st;row.classList.remove('settled');const b=row.querySelector('.stb');if(b){b.classList.remove('on');b.textContent='تحديد كمُسوّى'}}
   const it=items.find(x=>String(x.code)===code),c=s.q!=='',d=c?(+s.q-it.sys):null;
   row.classList.toggle('counted',c);const de=row.querySelector('.diff');de.className='diff '+(d==null?'':d>0?'p':d<0?'m':'z');de.textContent=d==null?'':(d>0?'+':'')+fmt(d)}
  if(e.target.classList.contains('n'))s.n=e.target.value;
  if((s.q===''||s.q==null)&&!s.n)delete state[code];
  save();clearTimeout(window._st);window._st=setTimeout(updStats,400)});
+$('#main').addEventListener('click',e=>{if(!e.target.classList.contains('stb'))return;const row=e.target.closest('.item'),code=row.dataset.code,s=state[code];if(!s)return;
+ if(s.st)delete s.st;else s.st=new Date().toISOString();save();render()});
+$('#bulkSt').onclick=()=>{const l=(window._list||[]).filter(it=>counted(it)&&!settled(it));if(!l.length){toast('لا توجد أصناف مجرودة غير مُسوّاة في المعروض');return}
+ if(!confirm('تحديد '+l.length+' صنف مجرود (المعروض حالياً) كمُسوّى في النظام؟'))return;const now=new Date().toISOString();l.forEach(it=>state[it.code].st=now);save();render();toast('تمت تسوية '+l.length+' صنف')};
 $('#main').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('q')){e.preventDefault();const all=[...document.querySelectorAll('input.q')];const i=all.indexOf(e.target);if(all[i+1]){all[i+1].focus();all[i+1].select()}}});
 function updStats(){const sy=scrollY,f=document.activeElement;const code=f&&f.closest('.item')?f.closest('.item').dataset.code:null;const cls=f?f.className:'';
  // light refresh: only stats + nav
- const done=items.filter(counted),dif=done.filter(it=>+state[it.code].q!==it.sys);
+ const done=items.filter(counted),dif=done.filter(it=>!settled(it)&&+state[it.code].q!==it.sys);
  $('#pbar').style.width=(done.length*100/items.length)+'%';
  const byCat={};items.forEach(it=>{(byCat[it.cat]=byCat[it.cat]||{t:0,d:0});byCat[it.cat].t++;if(counted(it))byCat[it.cat].d++});
  document.querySelectorAll('#nav a').forEach(a=>{const b=byCat[a.dataset.c];a.querySelector('.c').textContent=b.d+'/'+b.t;a.classList.toggle('done',b.d===b.t)});
@@ -213,9 +233,9 @@ $('#saveInfo').onclick=()=>{info={counter:$('#iCounter').value,date:$('#iDate').
 $('#clearBtn').onclick=()=>{if(confirm('مسح كل كميات الجرد المدخلة لمستودع '+D.wh[W]+'؟')){state={};save();$('#dlg').close();render();toast('تم المسح')}};
 $('#dlg').addEventListener('click',e=>{if(e.target.id==='dlg')$('#dlg').close()});
 $('#exportBtn').onclick=()=>{
- const rows=[['المستودع','التصنيف','المجموعة','رقم الصنف','اسم الصنف','الوحدة','الكمية بالنظام','الكمية الفعلية','الفرق','ملاحظات','وقت الإدخال']];
+ const rows=[['المستودع','التصنيف','المجموعة','رقم الصنف','اسم الصنف','الوحدة','الكمية بالنظام','الكمية الفعلية','الفرق','ملاحظات','وقت الإدخال','التسوية']];
  const dy=$('#day').value;
- items.filter(it=>!dy||(counted(it)&&(dayOf(state[it.code].t)||'بدون تاريخ')===dy)).forEach(it=>{const s=state[it.code]||{},c=counted(it);rows.push([D.wh[W],D.cats[it.cat],it.grp,it.code,it.name,it.unit,it.sys,c?+s.q:'',c?(+s.q-it.sys):'',s.n||'',s.t?new Date(s.t).toLocaleString('en-GB'):''])});
+ items.filter(it=>!dy||(counted(it)&&(dayOf(state[it.code].t)||'بدون تاريخ')===dy)).forEach(it=>{const s=state[it.code]||{},c=counted(it);rows.push([D.wh[W],D.cats[it.cat],it.grp,it.code,it.name,it.unit,it.sys,c?+s.q:'',c?(+s.q-it.sys):'',s.n||'',s.t?new Date(s.t).toLocaleString('en-GB'):'',settled(it)?'تمت التسوية '+new Date(s.st).toLocaleDateString('en-GB'):(c?'بانتظار التسوية':'')])});
  rows.push([]);rows.push(['القائم بالجرد',info.counter||'','','تاريخ الجرد',info.date||'','','المراجع',info.reviewer||'']);
  const csv='﻿'+rows.map(r=>r.map(v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
