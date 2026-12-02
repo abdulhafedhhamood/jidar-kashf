@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>جرد المستودعات — جدار الساطع</title>
 <meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <style>
 :root{--navy:#0b3d91;--navy2:#1f4e9c;--gold:#e8b923;--bg:#f4f6fa;--line:#d5dbe6;--red:#c00000;--green:#127a3a}
 *{box-sizing:border-box}
@@ -116,9 +117,14 @@ const $=s=>document.querySelector(s);
 let D,W=0,state={},info={};
 const KEY=()=>'jard_wh_'+W;
 const norm=s=>String(s).replace(/[إأآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ً-ْـ‏]/g,'').toLowerCase();
-function load(){try{let v=localStorage.getItem(KEY());
-  if(!v){for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^jard_\d\d-\d\d-\d{4}_/.test(k)&&k.endsWith('_'+W)){v=localStorage.getItem(k);localStorage.setItem(KEY(),v);break}}}
-  state=JSON.parse(v||'{}')}catch(e){state={}}
+function load(){state={};
+ try{state=JSON.parse(localStorage.getItem(KEY())||'{}')}catch(e){state={}}
+ // merge any count saved under older keys (jard_<date>_<W>) so nothing is lost
+ try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);
+   if(/^jard_\d\d-\d\d-\d{4}_\d+$/.test(k)&&k.endsWith('_'+W)){let old={};try{old=JSON.parse(localStorage.getItem(k)||'{}')}catch(e){}
+    for(const c in old){const o=old[c],n=state[c];if(!o)continue;
+     if(!n||((n.q===''||n.q==null)&&!n.n)||(o.t&&n.t&&o.t>n.t&&!n._m)){state[c]=o}}}}
+   localStorage.setItem(KEY(),JSON.stringify(state))}catch(e){}
  try{info=JSON.parse(localStorage.getItem('jard_info')||'{}')}catch(e){info={}}}
 function save(){try{localStorage.setItem(KEY(),JSON.stringify(state))}catch(e){}}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),1800)}
