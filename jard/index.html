@@ -37,6 +37,7 @@ main{flex:1;padding:10px 14px 80px;min-width:0}
 .item .code{font-weight:bold;color:var(--navy);font-size:14px}
 .item .name{font-size:14px;line-height:1.5}
 .item .unit{font-size:12px;color:#777}
+.item .when{display:inline-block;margin-right:8px;font-size:11px;color:#127a3a;background:#e3f5e9;border-radius:4px;padding:1px 6px}
 .item .sys{text-align:center;font-weight:bold}
 .item .sys small{display:block;font-weight:normal;font-size:11px;color:#777}
 .neg{color:var(--red)}
@@ -90,6 +91,7 @@ dialog input{width:100%;padding:9px;border:1px solid var(--line);border-radius:8
    <option value="diff">فيها فرق</option>
    <option value="neg">رصيدها سالب بالنظام</option>
   </select>
+  <select id="day"><option value="">كل أيام الجرد</option></select>
   <button class="btn g" id="exportBtn">⬇ تصدير الجرد (Excel)</button>
   <button class="btn o" id="infoBtn">بيانات الجرد</button>
  </div>
@@ -128,6 +130,11 @@ function load(){state={};
  try{info=JSON.parse(localStorage.getItem('jard_info')||'{}')}catch(e){info={}}}
 function save(){try{localStorage.setItem(KEY(),JSON.stringify(state))}catch(e){}}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),1800)}
+const dayOf=t=>{if(!t)return '';const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const dayLabel=k=>{const [y,m,d]=k.split('-');const n=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'][new Date(+y,+m-1,+d).getDay()];return n+' '+d+'-'+m+'-'+y};
+function fillDays(){const sel=$('#day'),cur=sel.value,c={};items.forEach(it=>{if(counted(it)){const k=dayOf(state[it.code].t)||'بدون تاريخ';c[k]=(c[k]||0)+1}});
+ const ks=Object.keys(c).sort().reverse();sel.innerHTML='<option value="">كل أيام الجرد</option>'+ks.map(k=>`<option value="${k}">${k==='بدون تاريخ'?k:dayLabel(k)} (${c[k]})</option>`).join('');
+ sel.value=ks.includes(cur)?cur:''}
 const fmt=n=>(Math.round(n*100)/100).toLocaleString('en-US');
 let items=[];
 fetch('data.json?v='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(d=>{D=d;$('#sub').textContent='رصيد النظام بتاريخ '+d.date+' — '+d.items.length+' سطر';
@@ -146,6 +153,8 @@ function render(){
  if(f==='done')list=list.filter(counted);
  if(f==='diff')list=list.filter(it=>counted(it)&&+state[it.code].q!==it.sys);
  if(f==='neg')list=list.filter(it=>it.sys<0);
+ fillDays();const dy=$('#day').value;
+ if(dy)list=list.filter(it=>counted(it)&&(dayOf(state[it.code].t)||'بدون تاريخ')===dy);
  // nav
  const byCat={};items.forEach(it=>{(byCat[it.cat]=byCat[it.cat]||{t:0,d:0});byCat[it.cat].t++;if(counted(it))byCat[it.cat].d++});
  $('#nav').innerHTML=D.cats.map((c,i)=>byCat[i]?`<a data-c="${i}" class="${byCat[i].d===byCat[i].t?'done':''}"><span>${c}</span><span class="c">${byCat[i].d}/${byCat[i].t}</span></a>`:'').join('');
@@ -165,7 +174,7 @@ function render(){
   if(it.grp!==pg){h+=`<div class="grp">${it.grp} <span>(${gcount[it.cat+'|'+it.grp]}) — ${D.cats[it.cat]}</span></div>`;pg=it.grp}
   const s=state[it.code]||{},c=counted(it),d=c?(+s.q-it.sys):null;
   h+=`<div class="item ${c?'counted':''}" data-code="${it.code}">
-   <div class="nm"><span class="code">${it.code}</span> — <span class="name">${esc(it.name)}</span> <span class="unit">(${esc(it.unit||'')})</span></div>
+   <div class="nm"><span class="code">${it.code}</span> — <span class="name">${esc(it.name)}</span> <span class="unit">(${esc(it.unit||'')})</span>${c&&s.t?`<span class="when">✓ جُرد ${new Date(s.t).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</span>`:''}</div>
    <div class="sys ${it.sys<0?'neg':''}"><small>بالنظام</small>${fmt(it.sys)}</div>
    <div class="qc"><input class="q" type="number" inputmode="decimal" step="any" placeholder="الفعلي" value="${c?s.q:''}"></div>
    <div class="diff ${d==null?'':d>0?'p':d<0?'m':'z'}">${d==null?'':(d>0?'+':'')+fmt(d)}</div>
@@ -192,6 +201,7 @@ function updStats(){const sy=scrollY,f=document.activeElement;const code=f&&f.cl
  const st=$('#stat').children;st[1].innerHTML=`تم جرد <b>${done.length}</b> من <b>${items.length}</b>`;st[2].innerHTML=`فيها فرق: <b class="neg">${dif.length}</b>`}
 let tq;$('#q').addEventListener('input',()=>{clearTimeout(tq);tq=setTimeout(()=>{render();scrollTo(0,0)},200)});
 $('#filter').onchange=()=>{render();scrollTo(0,0)};
+$('#day').onchange=()=>{render();scrollTo(0,0)};
 $('#menuBtn').onclick=()=>$('#nav').classList.toggle('open');
 $('#infoBtn').onclick=()=>{$('#iCounter').value=info.counter||'';$('#iDate').value=info.date||new Date().toISOString().slice(0,10);$('#iReviewer').value=info.reviewer||'';$('#dlg').showModal()};
 $('#saveInfo').onclick=()=>{info={counter:$('#iCounter').value,date:$('#iDate').value,reviewer:$('#iReviewer').value};try{localStorage.setItem('jard_info',JSON.stringify(info))}catch(e){};$('#dlg').close();render();toast('تم الحفظ')};
@@ -199,11 +209,12 @@ $('#clearBtn').onclick=()=>{if(confirm('مسح كل كميات الجرد الم
 $('#dlg').addEventListener('click',e=>{if(e.target.id==='dlg')$('#dlg').close()});
 $('#exportBtn').onclick=()=>{
  const rows=[['المستودع','التصنيف','المجموعة','رقم الصنف','اسم الصنف','الوحدة','الكمية بالنظام','الكمية الفعلية','الفرق','ملاحظات','وقت الإدخال']];
- items.forEach(it=>{const s=state[it.code]||{},c=counted(it);rows.push([D.wh[W],D.cats[it.cat],it.grp,it.code,it.name,it.unit,it.sys,c?+s.q:'',c?(+s.q-it.sys):'',s.n||'',s.t?new Date(s.t).toLocaleString('en-GB'):''])});
+ const dy=$('#day').value;
+ items.filter(it=>!dy||(counted(it)&&(dayOf(state[it.code].t)||'بدون تاريخ')===dy)).forEach(it=>{const s=state[it.code]||{},c=counted(it);rows.push([D.wh[W],D.cats[it.cat],it.grp,it.code,it.name,it.unit,it.sys,c?+s.q:'',c?(+s.q-it.sys):'',s.n||'',s.t?new Date(s.t).toLocaleString('en-GB'):''])});
  rows.push([]);rows.push(['القائم بالجرد',info.counter||'','','تاريخ الجرد',info.date||'','','المراجع',info.reviewer||'']);
  const csv='﻿'+rows.map(r=>r.map(v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
- a.download='جرد_'+D.wh[W]+'_'+(info.date||new Date().toISOString().slice(0,10))+'.csv';a.click();toast('تم تصدير الملف')};
+ a.download='جرد_'+D.wh[W]+'_'+(dy||info.date||new Date().toISOString().slice(0,10))+'.csv';a.click();toast('تم تصدير الملف')};
 </script>
 </body>
 </html>
