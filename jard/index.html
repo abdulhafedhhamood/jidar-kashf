@@ -114,15 +114,17 @@ dialog input{width:100%;padding:9px;border:1px solid var(--line);border-radius:8
 <script>
 const $=s=>document.querySelector(s);
 let D,W=0,state={},info={};
-const KEY=()=>'jard_'+D.date+'_'+W;
+const KEY=()=>'jard_wh_'+W;
 const norm=s=>String(s).replace(/[إأآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ً-ْـ‏]/g,'').toLowerCase();
-function load(){try{state=JSON.parse(localStorage.getItem(KEY())||'{}')}catch(e){state={}}
+function load(){try{let v=localStorage.getItem(KEY());
+  if(!v){for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^jard_\d\d-\d\d-\d{4}_/.test(k)&&k.endsWith('_'+W)){v=localStorage.getItem(k);localStorage.setItem(KEY(),v);break}}}
+  state=JSON.parse(v||'{}')}catch(e){state={}}
  try{info=JSON.parse(localStorage.getItem('jard_info')||'{}')}catch(e){info={}}}
 function save(){try{localStorage.setItem(KEY(),JSON.stringify(state))}catch(e){}}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),1800)}
 const fmt=n=>(Math.round(n*100)/100).toLocaleString('en-US');
 let items=[];
-fetch('data.json').then(r=>r.json()).then(d=>{D=d;$('#sub').textContent='رصيد النظام بتاريخ '+d.date+' — '+d.items.length+' سطر';
+fetch('data.json?v='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(d=>{D=d;$('#sub').textContent='رصيد النظام بتاريخ '+d.date+' — '+d.items.length+' سطر';
  $('#tabs').innerHTML=d.wh.map((w,i)=>`<button data-w="${i}">${w}</button>`).join('');
  document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{W=+b.dataset.w;init()});
  init()});
