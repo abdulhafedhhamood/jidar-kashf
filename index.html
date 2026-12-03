@@ -103,12 +103,14 @@ label.rm{display:flex;gap:8px;align-items:center;font-size:.85rem;color:var(--mu
   <footer id="foot"></footer>
 </div>
 <script>
-const SALT="9172bf915679d7de5af8960b0e01fe92", ITER=250000;
+const SALT="1f31c9faeb053350e0b513963786c129", ITER=250000;
 const hex=h=>new Uint8Array(h.match(/../g).map(x=>parseInt(x,16)));
 let KEY=null, D=null, filter="od", q="", open=null;
 async function derive(pw){
   const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
-  return crypto.subtle.deriveKey({name:"PBKDF2",salt:hex(SALT),iterations:ITER,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["decrypt"]);
+  let salt=SALT, iter=ITER;   // the newest salt (a page kept open from yesterday would otherwise say «wrong code»)
+  try{ const m=await (await fetch("d/meta.json",{cache:"no-cache"})).json(); if(m.salt){salt=m.salt; iter=m.iter||ITER;} }catch(e){}
+  return crypto.subtle.deriveKey({name:"PBKDF2",salt:hex(salt),iterations:iter,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["decrypt"]);
 }
 async function dec(url){
   const b=new Uint8Array(await (await fetch(url,{cache:"no-cache"})).arrayBuffer());
