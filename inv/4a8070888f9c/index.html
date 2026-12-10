@@ -1,0 +1,51 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>الفواتير الضريبية – Tax Invoices</title>
+<style>
+body{margin:0;font-family:Tahoma,Arial,sans-serif;background:#f3f5f9;color:#1d2433}
+header{background:#0b3d91;color:#fff;padding:22px 16px;border-bottom:4px solid #e8b923}
+header h1{margin:0 0 4px;font-size:20px} header p{margin:2px 0;opacity:.9;font-size:13px}
+.wrap{max-width:900px;margin:0 auto;padding:16px}
+.card{background:#fff;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.08);padding:16px;margin-bottom:16px}
+#login{max-width:380px;margin:30px auto;text-align:center}
+#login input{width:100%;box-sizing:border-box;padding:12px;font-size:18px;border:1px solid #c9d3e6;border-radius:8px;text-align:center;direction:ltr;margin:10px 0}
+button,.all{background:#0b3d91;color:#fff;border:0;padding:10px 16px;border-radius:8px;font-size:15px;cursor:pointer;font-family:inherit}
+.all{background:#e8b923;color:#1d2433;font-weight:bold}
+#err{color:#c0392b;font-size:14px;min-height:18px}
+.sum{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.sum b{font-size:18px;color:#0b3d91}
+table{width:100%;border-collapse:collapse;font-size:14px} th{background:#e6eefb;color:#0b3d91;text-align:right;padding:10px 8px}
+td{padding:9px 8px;border-bottom:1px solid #edf0f5} .amt{direction:ltr;text-align:right}
+td button{font-size:13px;padding:6px 10px}
+footer{text-align:center;font-size:12px;color:#667;padding:16px}
+@media(max-width:560px){th:nth-child(1),td:nth-child(1){display:none}}
+</style></head><body>
+<header><h1>الفواتير الضريبية | Tax Invoices</h1><p>شركة جدار الساطع التجارية — Jidar Alsata Trading Company</p></header>
+<div class="wrap">
+<div class="card" id="login"><p>أدخل كلمة المرور لعرض الفواتير<br><small>Enter the password to view the invoices</small></p>
+<input id="pw" type="password" inputmode="numeric" autocomplete="off"><div id="err"></div><button id="go">دخول | Open</button></div>
+<div id="main" hidden>
+<div class="card"><b>شركة نوافذ الخليج للتجارة</b> — رقم العميل 32663</div>
+<div class="card sum"><div>عدد الفواتير: <b id="cnt"></b></div><div>الإجمالي شامل الضريبة: <b id="tot"></b> ريال</div><button class="all" id="allbtn">⬇ تحميل جميع الفواتير (ZIP)</button></div>
+<div class="card"><table><thead><tr><th>#</th><th>رقم الفاتورة</th><th>التاريخ</th><th>المبلغ (ريال)</th><th>الملف</th></tr></thead><tbody id="rows"></tbody></table></div>
+</div></div>
+<footer>شركة جدار الساطع التجارية — سجل تجاري 7031604221 — الرقم الضريبي 314282069900003<br>للاستفسار: 0599205283 – 0543068441</footer>
+<script>
+const SALT='f32ee828131b4345bbf7bb768ee8e098',IT=600000;let KEY;
+const hx=h=>new Uint8Array(h.match(/../g).map(x=>parseInt(x,16)));
+async function dec(name){const r=await fetch(name+'?v='+Date.now());if(!r.ok)throw 0;const b=new Uint8Array(await r.arrayBuffer());
+return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},KEY,b.slice(12)));}
+function save(bytes,fn,type){const u=URL.createObjectURL(new Blob([bytes],{type}));const a=document.createElement('a');a.href=u;a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);}
+async function open_(){const e=document.getElementById('err');e.textContent='...';
+ try{const pw=document.getElementById('pw').value.trim();
+ const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+ KEY=await crypto.subtle.deriveKey({name:'PBKDF2',salt:hx(SALT),iterations:IT,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+ const m=JSON.parse(new TextDecoder().decode(await dec('m.bin')));
+ let t=0,h='';m.items.forEach((x,i)=>{t+=x.a;h+=`<tr><td>${i+1}</td><td><b>${x.n}</b></td><td>${x.d}</td><td class="amt">${x.a.toLocaleString('en',{minimumFractionDigits:2})}</td><td><button data-f="${x.f}" data-n="${x.n}">تحميل PDF</button></td></tr>`});
+ document.getElementById('rows').innerHTML=h;document.getElementById('cnt').textContent=m.items.length;
+ document.getElementById('tot').textContent=t.toLocaleString('en',{minimumFractionDigits:2});
+ document.getElementById('login').hidden=true;document.getElementById('main').hidden=false;
+ document.querySelectorAll('td button').forEach(b=>b.onclick=async()=>{b.textContent='...';try{save(await dec(b.dataset.f+'.bin'),`Tax-Invoice-${b.dataset.n}.pdf`,'application/pdf')}finally{b.textContent='تحميل PDF'}});
+ }catch(x){e.textContent='كلمة المرور غير صحيحة | Wrong password';}}
+document.getElementById('go').onclick=open_;document.getElementById('pw').onkeydown=e=>{if(e.key==='Enter')open_()};
+document.getElementById('allbtn').onclick=async function(){this.textContent='...';try{save(await dec('all.bin'),'Nawafeth-Alkhaleej-Tax-Invoices.zip','application/zip')}finally{this.textContent='⬇ تحميل جميع الفواتير (ZIP)'}};
+</script></body></html>
