@@ -30,7 +30,7 @@ footer{text-align:center;font-size:12px;color:#667;padding:16px}
 </div></div>
 <footer>شركة جدار الساطع التجارية — سجل تجاري 7031604221 — الرقم الضريبي 314282069900003<br>للاستفسار: 0599205283 – 0543068441</footer>
 <script>
-const SALT='817451624fa7dc1a985781d4ea309819',IT=600000;let KEY;
+const SALT='3445513fe1dc1169ce7e6fbbba96af73',IT=600000;let KEY;
 const hx=h=>new Uint8Array(h.match(/../g).map(x=>parseInt(x,16)));
 async function dec(name){const r=await fetch(name+'?v='+Date.now());if(!r.ok)throw 0;const b=new Uint8Array(await r.arrayBuffer());
 return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},KEY,b.slice(12)));}
