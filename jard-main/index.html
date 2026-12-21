@@ -113,6 +113,7 @@ const COLORS=['#0b3d91','#127a3a','#b7791f','#8e2a8e','#c00000'];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const norm=s=>String(s).replace(/[إأآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[\u064B-\u0652\u0640\u200f]/g,'').toLowerCase();
+const normNum=v=>String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٫,،]/g,'.').replace(/[^\d.\-]/g,'').replace(/(?!^)-/g,'');
 const fmt=n=>(Math.round(n*1000)/1000).toLocaleString('en-US');
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2200)}
 function setSync(cls,t){const e=$('#sync');e.className='sync '+cls;e.textContent=t}
@@ -127,17 +128,22 @@ const ADMIN=!P;                                   // no p => manager page
 // ---------- GitHub storage ----------
 const b64e=s=>{const b=new TextEncoder().encode(s);let x='';for(let i=0;i<b.length;i+=0x8000)x+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(x)};
 const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,'')),c=>c.charCodeAt(0)));
+async function apiErr(r,kind){const e=new Error(kind+' '+r.status);e.status=r.status;
+ let body='';try{body=(await r.text()).toLowerCase()}catch(x){}
+ if(r.status===429||(r.status===403&&(/rate limit|abuse/.test(body)||r.headers.get('x-ratelimit-remaining')==='0'||r.headers.get('retry-after'))))e.rate=true;
+ else if(r.status===401||r.status===403)e.auth=true;
+ return e}
 async function ghGet(path){
  const r=await fetch(`https://api.github.com/repos/${REPO}/contents/${path}?ref=${BRANCH}&t=${Date.now()}`,{headers:{Authorization:'Bearer '+K,Accept:'application/vnd.github+json'},cache:'no-store'});
  if(r.status===404)return {data:null,sha:null};
- if(!r.ok)throw new Error('GET '+r.status);
+ if(!r.ok)throw await apiErr(r,'GET');
  const j=await r.json();return {data:JSON.parse(b64d(j.content)),sha:j.sha};
 }
-async function ghPut(path,data,sha,msg){
+async function ghPut(path,data,sha,msg,keep){
  const body={message:msg||('update '+path),content:b64e(JSON.stringify(data)),branch:BRANCH};if(sha)body.sha=sha;
- const r=await fetch(`https://api.github.com/repos/${REPO}/contents/${path}`,{method:'PUT',headers:{Authorization:'Bearer '+K,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify(body)});
+ const r=await fetch(`https://api.github.com/repos/${REPO}/contents/${path}`,{method:'PUT',headers:{Authorization:'Bearer '+K,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify(body),keepalive:!!keep});
  if(r.status===409||r.status===422){const e=new Error('conflict');e.conflict=true;throw e}
- if(!r.ok)throw new Error('PUT '+r.status);
+ if(!r.ok)throw await apiErr(r,'PUT');
  const j=await r.json();return j.content.sha;
 }
 
@@ -153,7 +159,7 @@ async function boot(){
  if(!K){showSetup();return}
  setSync('wait','جاري الاتصال…');
  try{const c=await ghGet('config.json');CONFIG=c.data||defaultConfig();CONFIG_SHA=c.sha;setSync('ok','متصل ✓')}
- catch(e){setSync('err','تعذّر الاتصال');showSetup('تعذّر الاتصال بمستودع البيانات. تأكد من المفتاح ومن إنشاء المستودع jidar-jard-data. ('+e.message+')');return}
+ catch(e){setSync('err','تعذّر الاتصال');if(!ADMIN){$('#sub').textContent=e.auth?'المفتاح في الرابط غير صالح أو منتهي — اطلب رابطاً جديداً من المدير':'تعذّر الاتصال بالإنترنت — حدّث الصفحة';return}showSetup((e.auth?'المفتاح غير صالح أو منتهي، أو ليس له صلاحية على المستودع. ':'تعذّر الاتصال بمستودع البيانات. ')+'('+e.message+')');return}
  if(ADMIN)adminInit();else workerInit();
 }
 
@@ -193,19 +199,20 @@ function renderAssign(){
   h+=`<tr><td>${esc(c)}</td><td class="c">${cc[i]}</td><td><select class="assign" data-c="${i}" style="width:100%;border-right:6px solid ${p>=0?COLORS[p]:'#ccc'}"><option value="-1">— غير موزّع —</option>${CONFIG.persons.map((q,j)=>`<option value="${j}" ${j===p?'selected':''}>${j+1}. ${esc(q.name||'الشخص '+(j+1))}</option>`).join('')}</select></td></tr>`});
  h+='</table></div>';
  $('#adminView').innerHTML=h;
- document.querySelectorAll('.pname').forEach(e=>e.oninput=()=>{CONFIG.persons[+e.dataset.i].name=e.value});
+ document.querySelectorAll('.pname').forEach(e=>e.oninput=()=>{CONFIG.persons[+e.dataset.i].name=e.value;cfgDirty=true});
  document.querySelectorAll('.pname').forEach(e=>e.onchange=()=>{const i=+e.dataset.i;document.querySelectorAll(`.assign option[value="${i}"]`).forEach(o=>o.textContent=(i+1)+'. '+(CONFIG.persons[i].name||'الشخص '+(i+1)))});
- document.querySelectorAll('.assign').forEach(e=>e.onchange=()=>{const ci=+e.dataset.c,to=+e.value;CONFIG.persons.forEach(p=>p.cats=p.cats.filter(x=>x!==ci));if(to>=0)CONFIG.persons[to].cats.push(ci);renderAssign()});
+ document.querySelectorAll('.assign').forEach(e=>e.onchange=()=>{const ci=+e.dataset.c,to=+e.value;CONFIG.persons.forEach(p=>p.cats=p.cats.filter(x=>x!==ci));if(to>=0)CONFIG.persons[to].cats.push(ci);cfgDirty=true;renderAssign()});
  $('#saveCfg').onclick=saveConfig;
- document.querySelectorAll('[data-cp]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(link(+b.dataset.cp));toast('تم نسخ الرابط')}catch(e){prompt('انسخ الرابط:',link(+b.dataset.cp))}});
- document.querySelectorAll('[data-wa]').forEach(b=>b.onclick=()=>{const n=+b.dataset.wa,p=CONFIG.persons[n-1];
+ document.querySelectorAll('[data-cp]').forEach(b=>b.onclick=async()=>{if(cfgDirty||!CONFIG_SHA)await saveConfig();try{await navigator.clipboard.writeText(link(+b.dataset.cp));toast('تم نسخ الرابط')}catch(e){prompt('انسخ الرابط:',link(+b.dataset.cp))}});
+ document.querySelectorAll('[data-wa]').forEach(b=>b.onclick=async()=>{const w=window.open('about:blank','_blank');if(cfgDirty||!CONFIG_SHA)await saveConfig();const n=+b.dataset.wa,p=CONFIG.persons[n-1];
   const msg=`السلام عليكم ${p.name||''}\nهذا رابط جرد المخزن الرئيسي الخاص فيك (${p.cats.length} تصنيف):\n${link(n)}\nأدخل الكمية الفعلية لكل صنف، والحفظ تلقائي.`;
-  window.open('https://wa.me/?text='+encodeURIComponent(msg),'_blank')});
+  const u='https://wa.me/?text='+encodeURIComponent(msg);if(w)w.location=u;else location.href=u});
 }
+let cfgDirty=false;
 async function saveConfig(){
  const b=$('#saveCfg');b.disabled=true;setSync('wait','جاري الحفظ…');
  CONFIG.updated=new Date().toISOString();
- try{CONFIG_SHA=await ghPut('config.json',CONFIG,CONFIG_SHA,'توزيع الجرد');setSync('ok','محفوظ ✓');toast('تم حفظ التوزيع')}
+ try{CONFIG_SHA=await ghPut('config.json',CONFIG,CONFIG_SHA,'توزيع الجرد');cfgDirty=false;setSync('ok','محفوظ ✓');toast('تم حفظ التوزيع')}
  catch(e){if(e.conflict){try{const c=await ghGet('config.json');CONFIG_SHA=c.sha;CONFIG_SHA=await ghPut('config.json',CONFIG,CONFIG_SHA,'توزيع الجرد');setSync('ok','محفوظ ✓');toast('تم حفظ التوزيع')}catch(e2){setSync('err','لم يُحفظ');toast('تعذّر الحفظ')}}else{setSync('err','لم يُحفظ');toast('تعذّر الحفظ: '+e.message)}}
  b.disabled=false;
 }
@@ -231,7 +238,7 @@ async function renderTrack(){
   CONFIG.persons.forEach((p,i)=>{const its=ALL[i+1].items||{};D.items.filter(x=>p.cats.includes(x[0])).forEach(x=>{const e=its[x[2]]||{},c=e.q!==''&&e.q!=null;out.push([p.name||('الشخص '+(i+1)),D.cats[x[0]],x[1],x[2],x[3],x[4],x[5],c?+e.q:'',c?(+e.q-x[5]):'',e.n||'',e.t?new Date(e.t).toLocaleString('en-GB'):''])})});
   dlCsv(out,'جرد_المخزن_الرئيسي_'+new Date().toISOString().slice(0,10)+'.csv')};
 }
-function dlCsv(rows,name){const csv='\ufeff'+rows.map(r=>r.map(v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
+function dlCsv(rows,name){const csv='\ufeff'+rows.map(r=>r.map(v=>{const num=typeof v==='number';v=String(v??'');if(!num&&/^[=+\-@\t\r]/.test(v))v="'"+v;return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=name;a.click();toast('تم التصدير')}
 
 // ---------- WORKER ----------
@@ -246,8 +253,9 @@ async function workerInit(){
  $('#sub').textContent=`الشخص رقم ${P} — ${MYCATS.length} تصنيف — رصيد النظام بتاريخ ${D.date}`;
  $('#workerBar').style.display='block';$('#workerView').style.display='flex';
  await pull();render();
- window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
- window.addEventListener('online',()=>{if(dirty)scheduleSave(100)});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&dirty)doSave(true)});
+ window.addEventListener('pagehide',()=>{if(dirty)doSave(true)});
+ window.addEventListener('online',()=>{if(dirty)scheduleSave(500)});
 }
 function mergeInto(base,other){for(const c in other.items){const o=other.items[c],b=base.items[c];if(!b||(o.t||'')>(b.t||''))base.items[c]=o}return base}
 async function pull(){
@@ -259,19 +267,28 @@ async function pull(){
  COUNTS.items=COUNTS.items||{};
 }
 function cacheLocal(){try{localStorage.setItem(LKEY(),JSON.stringify({items:COUNTS.items,pending:dirty}))}catch(e){}}
-function scheduleSave(ms){clearTimeout(saveT);saveT=setTimeout(doSave,ms??1500)}
-async function doSave(){
- if(saving){scheduleSave(800);return}if(!dirty)return;
- saving=true;setSync('wait','جاري الحفظ…');
+const SAVE_GAP=45000; let lastSaveAt=0;
+function scheduleSave(ms){if(ms!=null){clearTimeout(saveT);saveT=setTimeout(doSave,ms);return}
+ if(saveT)return; const wait=Math.max(3000,SAVE_GAP-(Date.now()-lastSaveAt)); saveT=setTimeout(doSave,wait)}
+async function doSave(keep){
+ clearTimeout(saveT);saveT=null;
+ if(!dirty)return; if(saving){if(!keep)scheduleSave(5000);return}
+ saving=true;setSync('wait','جاري الحفظ في GitHub…');
  const me=CONFIG.persons[P-1];
  const payload=()=>({person:P,name:me.name||'',items:COUNTS.items,updated:new Date().toISOString()});
- try{CSHA=await ghPut(`counts/p${P}.json`,payload(),CSHA,`جرد ${me.name||'الشخص '+P}`);dirty=false;setSync('ok','محفوظ في GitHub ✓')}
+ const msg=`جرد ${me.name||'الشخص '+P}`;
+ const fail=e=>{
+  if(e.auth){setSync('err','المفتاح غير صالح — كلّم المدير');toast('تعذّر الحفظ: المفتاح غير صالح أو منتهي. الإدخالات محفوظة في جهازك.')}
+  else if(e.rate){setSync('err','GitHub مشغول — يُحفظ بعد دقيقتين');scheduleSave(120000)}
+  else{setSync('err','غير متصل — محفوظ في الجهاز مؤقتاً');scheduleSave(30000)}};
+ try{CSHA=await ghPut(`counts/p${P}.json`,payload(),CSHA,msg,keep);dirty=false;lastSaveAt=Date.now();setSync('ok','محفوظ في GitHub ✓')}
  catch(e){
-  if(e.conflict){try{const r=await ghGet(`counts/p${P}.json`);if(r.data)mergeInto(COUNTS,{items:Object.fromEntries(Object.entries(r.data.items||{}).filter(([c,o])=>!COUNTS.items[c]||(o.t||'')>(COUNTS.items[c].t||'')))});CSHA=r.sha;
-    CSHA=await ghPut(`counts/p${P}.json`,payload(),CSHA,`جرد ${me.name||'الشخص '+P}`);dirty=false;setSync('ok','محفوظ في GitHub ✓')}catch(e2){setSync('err','لم يُحفظ — سيُعاد المحاولة');scheduleSave(5000)}}
-  else{setSync('err','غير متصل — يُحفظ في الجهاز مؤقتاً');scheduleSave(8000)}
+  if(e.conflict){try{const r=await ghGet(`counts/p${P}.json`);if(r.data){for(const[c,o]of Object.entries(r.data.items||{})){const m=COUNTS.items[c];if(!m||(o.t||'')>(m.t||''))COUNTS.items[c]=o}}CSHA=r.sha;
+    CSHA=await ghPut(`counts/p${P}.json`,payload(),CSHA,msg,keep);dirty=false;lastSaveAt=Date.now();setSync('ok','محفوظ في GitHub ✓')}catch(e2){fail(e2)}}
+  else fail(e);
  }
  saving=false;cacheLocal();
+ if(dirty&&!saveT&&!keep)scheduleSave();
 }
 function render(){
  const q=norm($('#q').value.trim()),f=$('#filter').value,terms=q.split(/\s+/).filter(Boolean);
@@ -295,7 +312,7 @@ function render(){
   h+=`<div class="item ${c?'counted':''}" data-code="${it.code}">
    <div class="nm"><span class="code">${it.code}</span> — <span class="name">${esc(it.name)}</span> <span class="unit">(${esc(it.unit)})</span>${c&&s.t?`<span class="when">✓ ${new Date(s.t).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</span>`:''}</div>
    <div class="sys ${it.sys<0?'neg':''}"><small>بالنظام</small>${fmt(it.sys)}</div>
-   <div class="qc"><input class="q" type="number" inputmode="decimal" step="any" placeholder="الفعلي" value="${c?esc(s.q):''}"></div>
+   <div class="qc"><input class="q" type="text" inputmode="decimal" autocomplete="off" placeholder="الفعلي" value="${c?esc(s.q):''}"></div>
    <div class="diff ${d==null?'':Math.abs(d)<1e-9?'z':d>0?'p':'m'}">${d==null?'':(d>0?'+':'')+fmt(d)}</div>
    <div class="note"><input class="n" placeholder="ملاحظة (تالف، مكان مختلف…)" value="${esc(s.n||'')}"></div></div>`});
  $('#main').innerHTML=h||'<div class="empty">لا توجد أصناف مطابقة</div>';
@@ -306,11 +323,12 @@ function updStats(shown){const done=MINE.filter(counted),dif=done.filter(it=>Mat
  const by={};MINE.forEach(it=>{(by[it.cat]=by[it.cat]||{t:0,d:0}).t++;if(counted(it))by[it.cat].d++});
  document.querySelectorAll('#nav a').forEach(a=>{const b=by[a.dataset.c];a.querySelector('.c').textContent=b.d+'/'+b.t;a.classList.toggle('done',b.d===b.t)})}
 $('#main').addEventListener('input',e=>{const row=e.target.closest('.item');if(!row)return;const code=row.dataset.code,s=COUNTS.items[code]=COUNTS.items[code]||{};
- if(e.target.classList.contains('q')){s.q=e.target.value;s.t=new Date().toISOString();const it=MINE.find(x=>String(x.code)===code),c=s.q!=='',d=c?(+s.q-it.sys):null;
+ if(e.target.classList.contains('q')){const v=normNum(e.target.value);if(v!==e.target.value)e.target.value=v;
+  if(v!==''&&!/^-?\d+(\.\d+)?$/.test(v)){e.target.style.borderColor='#c00000';return}e.target.style.borderColor='';s.q=v;s.t=new Date().toISOString();const it=MINE.find(x=>String(x.code)===code),c=s.q!=='',d=c?(+s.q-it.sys):null;
   row.classList.toggle('counted',c);const de=row.querySelector('.diff');de.className='diff '+(d==null?'':Math.abs(d)<1e-9?'z':d>0?'p':'m');de.textContent=d==null?'':(d>0?'+':'')+fmt(d)}
  if(e.target.classList.contains('n')){s.n=e.target.value;s.t=s.t||new Date().toISOString()}
  if((s.q===''||s.q==null)&&!s.n){COUNTS.items[code]={q:'',n:'',t:new Date().toISOString()}}
- dirty=true;cacheLocal();setSync('wait','لم يُحفظ بعد…');scheduleSave();clearTimeout(window._st);window._st=setTimeout(()=>updStats(),400)});
+ dirty=true;cacheLocal();setSync('wait','محفوظ في الجهاز — يُرفع لـ GitHub خلال دقيقة');scheduleSave();clearTimeout(window._st);window._st=setTimeout(()=>updStats(),400)});
 $('#main').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('q')){e.preventDefault();const all=[...document.querySelectorAll('input.q')],i=all.indexOf(e.target);if(all[i+1]){all[i+1].focus();all[i+1].select()}}});
 let tq;$('#q').addEventListener('input',()=>{clearTimeout(tq);tq=setTimeout(()=>{render();scrollTo(0,0)},200)});
 $('#filter').onchange=()=>{render();scrollTo(0,0)};
