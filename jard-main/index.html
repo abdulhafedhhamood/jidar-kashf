@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>جرد المخزن الرئيسي — جدار الساطع</title>
+<style>
+:root{--navy:#0b3d91;--navy2:#1f4e9c;--gold:#e8b923;--bg:#f4f6fa;--line:#d5dbe6;--red:#c00000;--green:#127a3a}
+*{box-sizing:border-box}
+body{margin:0;font-family:Tahoma,Arial,sans-serif;background:var(--bg);color:#1b1b1b;font-size:15px}
+header{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.top{display:flex;align-items:center;gap:10px;padding:10px 14px;flex-wrap:wrap}
+.top h1{font-size:17px;margin:0;flex:1;min-width:200px}
+.top h1 small{display:block;font-weight:normal;font-size:12px;opacity:.85}
+.sync{font-size:12px;padding:5px 10px;border-radius:20px;background:rgba(255,255,255,.15);white-space:nowrap}
+.sync.ok{background:#127a3a}.sync.wait{background:#b7791f}.sync.err{background:#c00000}
+.bar{display:flex;gap:8px;padding:8px 14px;background:#fff;border-bottom:1px solid var(--line);flex-wrap:wrap;align-items:center}
+.bar input[type=search]{flex:1;min-width:200px;padding:10px 12px;border:2px solid var(--navy);border-radius:10px;font:inherit;font-size:16px}
+select,.inp{padding:9px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}
+.prog{height:6px;background:#e3e8f1}.prog div{height:100%;background:var(--gold);transition:width .3s}
+.stat{font-size:13px;color:#444;padding:6px 14px;background:#fff;border-bottom:1px solid var(--line);display:flex;gap:14px;flex-wrap:wrap}
+.stat b{color:var(--navy)}
+.wrap{display:flex}
+nav{width:260px;flex-shrink:0;background:#fff;border-left:1px solid var(--line);height:calc(100vh - 160px);overflow:auto;position:sticky;top:160px}
+nav a{display:flex;justify-content:space-between;gap:6px;padding:9px 12px;border-bottom:1px solid #eef1f6;color:#222;text-decoration:none;font-size:14px;cursor:pointer}
+nav a:hover{background:#eaf0fb}
+nav a .c{font-size:12px;color:#666;white-space:nowrap}
+nav a.done .c{color:var(--green);font-weight:bold}
+main{flex:1;padding:10px 14px 80px;min-width:0}
+.cat{margin:14px 0 6px;font-size:16px;font-weight:bold;color:var(--navy);border-bottom:3px solid var(--gold);padding-bottom:4px}
+.grp{background:var(--navy2);color:#fff;padding:7px 10px;border-radius:6px 6px 0 0;margin-top:10px;font-weight:bold;font-size:14px}
+.grp span{font-weight:normal;opacity:.8}
+.item{display:grid;grid-template-columns:1fr 90px 120px 80px;gap:8px;align-items:center;background:#fff;padding:8px 10px;border:1px solid var(--line);border-top:0}
+.item .code{font-weight:bold;color:var(--navy);font-size:14px}
+.item .name{font-size:14px;line-height:1.5}
+.item .unit{font-size:12px;color:#777}
+.item .sys{text-align:center;font-weight:bold}
+.item .sys small{display:block;font-weight:normal;font-size:11px;color:#777}
+.neg{color:var(--red)}
+.item input.q{width:100%;padding:9px;font-size:17px;text-align:center;border:2px solid #b8c4d9;border-radius:8px;font-family:inherit}
+.item input.q:focus{outline:none;border-color:var(--gold);background:#fffbea}
+.item.counted{background:#f1fbf4}.item.counted input.q{border-color:var(--green)}
+.diff{text-align:center;font-weight:bold;font-size:14px}
+.diff.p{color:var(--green)}.diff.m{color:var(--red)}.diff.z{color:#888}
+.note{grid-column:1/-1}
+.note input{width:100%;padding:6px 8px;border:1px dashed #c9d2e2;border-radius:6px;font:inherit;font-size:13px;background:transparent}
+.when{display:inline-block;margin-right:8px;font-size:11px;color:#127a3a;background:#e3f5e9;border-radius:4px;padding:1px 6px}
+.btn{border:0;border-radius:8px;padding:9px 12px;font:inherit;cursor:pointer;background:var(--navy);color:#fff}
+.btn.g{background:var(--gold);color:#000}.btn.o{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+.btn.w{background:#25d366;color:#fff}.btn:disabled{opacity:.5}
+.empty{padding:30px;text-align:center;color:#666}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+.card h2{margin:0 0 10px;font-size:17px;color:var(--navy)}
+.persons{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.pc{border:2px solid var(--line);border-radius:10px;padding:10px;background:#fbfcfe}
+.pc .hd{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.pc .num{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:bold;flex-shrink:0}
+.pc input{flex:1;min-width:0}
+.pc .meta{font-size:13px;color:#555;margin:6px 0}
+.pc .acts{display:flex;gap:6px;flex-wrap:wrap}
+table{border-collapse:collapse;width:100%;font-size:14px;background:#fff}
+th,td{border:1px solid var(--line);padding:7px 8px;text-align:right}
+th{background:var(--navy);color:#fff;position:sticky;top:0}
+td.c{text-align:center}
+.tabs{display:flex;gap:6px}
+.tabs button{border:0;border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer;background:rgba(255,255,255,.15);color:#fff}
+.tabs button.on{background:var(--gold);color:#000;font-weight:bold}
+.pill{display:inline-block;padding:2px 8px;border-radius:12px;color:#fff;font-size:12px}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:.3s;z-index:50;pointer-events:none}
+.toast.show{opacity:1}
+#menuBtn{display:none}
+@media(max-width:820px){
+ #menuBtn{display:inline-block}
+ nav{position:fixed;top:0;right:0;height:100vh;z-index:40;transform:translateX(100%);transition:.25s;box-shadow:-4px 0 12px rgba(0,0,0,.2)}
+ nav.open{transform:none}
+ .item{grid-template-columns:1fr 100px;grid-template-areas:"name name" "sys q" "diff q" "note note"}
+ .item .nm{grid-area:name}.item .sys{grid-area:sys;text-align:right}.item .qc{grid-area:q}.item .diff{grid-area:diff;text-align:right}.note{grid-area:note}
+}
+</style>
+</head>
+<body>
+<header>
+ <div class="top">
+  <button class="btn o" id="menuBtn" style="background:#fff">☰ الأقسام</button>
+  <h1 id="title">جرد المخزن الرئيسي — شركة جدار الساطع التجارية<small id="sub">جاري التحميل…</small></h1>
+  <div class="tabs" id="adminTabs" style="display:none"><button data-t="assign" class="on">التوزيع والروابط</button><button data-t="track">متابعة الجرد</button></div>
+  <span class="sync" id="sync">…</span>
+ </div>
+ <div id="workerBar" style="display:none">
+  <div class="bar">
+   <input type="search" id="q" placeholder="ابحث برقم الصنف أو اسمه…" autocomplete="off">
+   <select id="filter">
+    <option value="all">كل أصنافي</option><option value="todo">لم تُجرد بعد</option><option value="done">تم جردها</option><option value="diff">فيها فرق</option><option value="neg">سالبة بالنظام</option>
+   </select>
+   <button class="btn o" id="refreshBtn">↻ تحديث</button>
+  </div>
+  <div class="prog"><div id="pbar" style="width:0"></div></div>
+  <div class="stat" id="stat"></div>
+ </div>
+</header>
+<div class="wrap" id="workerView" style="display:none">
+ <nav id="nav"></nav>
+ <main id="main"></main>
+</div>
+<div id="adminView" style="display:none;padding:10px 14px 60px"></div>
+<div id="setupView" style="display:none;padding:14px;max-width:640px;margin:auto"></div>
+<div class="toast" id="toast"></div>
+<script>
+const REPO='abdulhafedhhamood/jidar-jard-data', BRANCH='main';
+const COLORS=['#0b3d91','#127a3a','#b7791f','#8e2a8e','#c00000'];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm=s=>String(s).replace(/[إأآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[\u064B-\u0652\u0640\u200f]/g,'').toLowerCase();
+const fmt=n=>(Math.round(n*1000)/1000).toLocaleString('en-US');
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2200)}
+function setSync(cls,t){const e=$('#sync');e.className='sync '+cls;e.textContent=t}
+
+// ---------- params / token ----------
+const H=new URLSearchParams(location.hash.slice(1));
+let K=H.get('k')||'';
+try{if(K)localStorage.setItem('jm_k',K);else K=localStorage.getItem('jm_k')||''}catch(e){}
+const P=H.get('p')?+H.get('p'):null;            // worker number 1..5
+const ADMIN=!P;                                   // no p => manager page
+
+// ---------- GitHub storage ----------
+const b64e=s=>{const b=new TextEncoder().encode(s);let x='';for(let i=0;i<b.length;i+=0x8000)x+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(x)};
+const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,'')),c=>c.charCodeAt(0)));
+async function ghGet(path){
+ const r=await fetch(`https://api.github.com/repos/${REPO}/contents/${path}?ref=${BRANCH}&t=${Date.now()}`,{headers:{Authorization:'Bearer '+K,Accept:'application/vnd.github+json'},cache:'no-store'});
+ if(r.status===404)return {data:null,sha:null};
+ if(!r.ok)throw new Error('GET '+r.status);
+ const j=await r.json();return {data:JSON.parse(b64d(j.content)),sha:j.sha};
+}
+async function ghPut(path,data,sha,msg){
+ const body={message:msg||('update '+path),content:b64e(JSON.stringify(data)),branch:BRANCH};if(sha)body.sha=sha;
+ const r=await fetch(`https://api.github.com/repos/${REPO}/contents/${path}`,{method:'PUT',headers:{Authorization:'Bearer '+K,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify(body)});
+ if(r.status===409||r.status===422){const e=new Error('conflict');e.conflict=true;throw e}
+ if(!r.ok)throw new Error('PUT '+r.status);
+ const j=await r.json();return j.content.sha;
+}
+
+// ---------- data ----------
+let D,CONFIG=null,CONFIG_SHA=null;
+function defaultConfig(){return {persons:D.secs.map(s=>({name:'',cats:s.cats.slice()})),updated:new Date().toISOString()}}
+function catCount(){const c={};D.items.forEach(x=>c[x[0]]=(c[x[0]]||0)+1);return c}
+function personOfCat(ci){for(let i=0;i<CONFIG.persons.length;i++)if(CONFIG.persons[i].cats.includes(ci))return i;return -1}
+function link(n){return location.origin+location.pathname+'#k='+encodeURIComponent(K)+'&p='+n}
+
+async function boot(){
+ D=await (await fetch('data.json?v='+Date.now(),{cache:'no-store'})).json();
+ if(!K){showSetup();return}
+ setSync('wait','جاري الاتصال…');
+ try{const c=await ghGet('config.json');CONFIG=c.data||defaultConfig();CONFIG_SHA=c.sha;setSync('ok','متصل ✓')}
+ catch(e){setSync('err','تعذّر الاتصال');showSetup('تعذّر الاتصال بمستودع البيانات. تأكد من المفتاح ومن إنشاء المستودع jidar-jard-data. ('+e.message+')');return}
+ if(ADMIN)adminInit();else workerInit();
+}
+
+// ---------- setup ----------
+function showSetup(err){
+ $('#sub').textContent='إعداد أول مرة — للمدير فقط';
+ $('#setupView').style.display='block';
+ $('#setupView').innerHTML=`<div class="card"><h2>ربط الموقع بمستودع البيانات في GitHub</h2>
+ ${err?`<p style="color:#c00000">${esc(err)}</p>`:''}
+ <p>الصق مفتاح GitHub (Token) الخاص بالمستودع <b>${REPO}</b>. يُحفظ في هذا الجهاز ويُضاف تلقائياً لروابط الأشخاص.</p>
+ <input class="inp" id="kIn" type="password" style="width:100%;margin:8px 0" placeholder="github_pat_…" autocomplete="off">
+ <button class="btn" id="kSave">حفظ والمتابعة</button></div>`;
+ $('#kSave').onclick=()=>{const v=$('#kIn').value.trim();if(!v)return;K=v;try{localStorage.setItem('jm_k',K)}catch(e){};history.replaceState(null,'',location.pathname);location.reload()};
+}
+
+// ---------- ADMIN ----------
+let ATAB='assign',ALL={};
+function adminInit(){
+ $('#sub').textContent='صفحة المدير — رصيد النظام بتاريخ '+D.date+' — '+D.items.length+' صنف';
+ $('#adminTabs').style.display='flex';$('#adminView').style.display='block';
+ document.querySelectorAll('#adminTabs button').forEach(b=>b.onclick=()=>{ATAB=b.dataset.t;document.querySelectorAll('#adminTabs button').forEach(x=>x.classList.toggle('on',x===b));renderAdmin()});
+ renderAdmin();
+}
+async function loadAll(){ALL={};await Promise.all([1,2,3,4,5].map(async n=>{try{ALL[n]=(await ghGet(`counts/p${n}.json`)).data||{items:{}}}catch(e){ALL[n]={items:{},err:1}}}))}
+function renderAdmin(){if(ATAB==='assign')renderAssign();else renderTrack()}
+function renderAssign(){
+ const cc=catCount(),tot=[0,0,0,0,0];D.cats.forEach((c,i)=>{const p=personOfCat(i);if(p>=0)tot[p]+=cc[i]||0});
+ const un=D.cats.map((c,i)=>i).filter(i=>personOfCat(i)<0&&cc[i]);
+ let h=`<div class="card"><h2>الأشخاص الخمسة</h2><div class="persons">`;
+ CONFIG.persons.forEach((p,i)=>{h+=`<div class="pc" style="border-color:${COLORS[i]}"><div class="hd"><span class="num" style="background:${COLORS[i]}">${i+1}</span><input class="inp pname" data-i="${i}" placeholder="اسم الشخص ${i+1}" value="${esc(p.name)}"></div>
+  <div class="meta">${p.cats.length} تصنيف — <b>${tot[i]}</b> صنف</div>
+  <div class="acts"><button class="btn w" data-wa="${i+1}">إرسال واتساب</button><button class="btn o" data-cp="${i+1}">نسخ الرابط</button></div></div>`});
+ h+=`</div><p style="font-size:13px;color:#555">اكتب الأسماء ووزّع التصنيفات تحت، ثم اضغط <b>حفظ التوزيع</b> قبل إرسال الروابط. أي تعديل لاحق يظهر للشخص بمجرد تحديث صفحته.</p>
+ <button class="btn g" id="saveCfg">💾 حفظ التوزيع</button> ${un.length?`<span class="neg" style="margin-right:8px">⚠ ${un.length} تصنيف غير موزّع</span>`:''}</div>
+ <div class="card"><h2>توزيع التصنيفات على الأشخاص</h2><table><tr><th>التصنيف</th><th style="width:80px">عدد الأصناف</th><th style="width:220px">يجرده</th></tr>`;
+ D.cats.forEach((c,i)=>{if(!cc[i])return;const p=personOfCat(i);
+  h+=`<tr><td>${esc(c)}</td><td class="c">${cc[i]}</td><td><select class="assign" data-c="${i}" style="width:100%;border-right:6px solid ${p>=0?COLORS[p]:'#ccc'}"><option value="-1">— غير موزّع —</option>${CONFIG.persons.map((q,j)=>`<option value="${j}" ${j===p?'selected':''}>${j+1}. ${esc(q.name||'الشخص '+(j+1))}</option>`).join('')}</select></td></tr>`});
+ h+='</table></div>';
+ $('#adminView').innerHTML=h;
+ document.querySelectorAll('.pname').forEach(e=>e.oninput=()=>{CONFIG.persons[+e.dataset.i].name=e.value});
+ document.querySelectorAll('.pname').forEach(e=>e.onchange=()=>{const i=+e.dataset.i;document.querySelectorAll(`.assign option[value="${i}"]`).forEach(o=>o.textContent=(i+1)+'. '+(CONFIG.persons[i].name||'الشخص '+(i+1)))});
+ document.querySelectorAll('.assign').forEach(e=>e.onchange=()=>{const ci=+e.dataset.c,to=+e.value;CONFIG.persons.forEach(p=>p.cats=p.cats.filter(x=>x!==ci));if(to>=0)CONFIG.persons[to].cats.push(ci);renderAssign()});
+ $('#saveCfg').onclick=saveConfig;
+ document.querySelectorAll('[data-cp]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(link(+b.dataset.cp));toast('تم نسخ الرابط')}catch(e){prompt('انسخ الرابط:',link(+b.dataset.cp))}});
+ document.querySelectorAll('[data-wa]').forEach(b=>b.onclick=()=>{const n=+b.dataset.wa,p=CONFIG.persons[n-1];
+  const msg=`السلام عليكم ${p.name||''}\nهذا رابط جرد المخزن الرئيسي الخاص فيك (${p.cats.length} تصنيف):\n${link(n)}\nأدخل الكمية الفعلية لكل صنف، والحفظ تلقائي.`;
+  window.open('https://wa.me/?text='+encodeURIComponent(msg),'_blank')});
+}
+async function saveConfig(){
+ const b=$('#saveCfg');b.disabled=true;setSync('wait','جاري الحفظ…');
+ CONFIG.updated=new Date().toISOString();
+ try{CONFIG_SHA=await ghPut('config.json',CONFIG,CONFIG_SHA,'توزيع الجرد');setSync('ok','محفوظ ✓');toast('تم حفظ التوزيع')}
+ catch(e){if(e.conflict){try{const c=await ghGet('config.json');CONFIG_SHA=c.sha;CONFIG_SHA=await ghPut('config.json',CONFIG,CONFIG_SHA,'توزيع الجرد');setSync('ok','محفوظ ✓');toast('تم حفظ التوزيع')}catch(e2){setSync('err','لم يُحفظ');toast('تعذّر الحفظ')}}else{setSync('err','لم يُحفظ');toast('تعذّر الحفظ: '+e.message)}}
+ b.disabled=false;
+}
+async function renderTrack(){
+ $('#adminView').innerHTML='<div class="empty">جاري تحميل الجرد من GitHub…</div>';setSync('wait','جاري التحميل…');
+ await loadAll();setSync('ok','محدّث ✓');
+ const byCode={};D.items.forEach(x=>byCode[x[2]]=x);
+ const cc=catCount();
+ let h=`<div class="card"><h2>تقدّم الجرد</h2><table><tr><th>#</th><th>الشخص</th><th>أصنافه</th><th>تم جرده</th><th>النسبة</th><th>فيها فرق</th><th>آخر إدخال</th></tr>`;
+ const rows=[];
+ CONFIG.persons.forEach((p,i)=>{const n=i+1,its=ALL[n].items||{};let tot=0;p.cats.forEach(c=>tot+=cc[c]||0);
+  let done=0,dif=0,last='';for(const code in its){const e=its[code];if(e.q===''||e.q==null)continue;const it=byCode[code];if(!it)continue;done++;const d=+e.q-it[5];if(Math.abs(d)>1e-9)dif++;if((e.t||'')>last)last=e.t;
+   rows.push({n,person:p.name||('الشخص '+n),it,e,d})}
+  const pct=tot?Math.round(done*100/tot):0;
+  h+=`<tr><td class="c"><span class="pill" style="background:${COLORS[i]}">${n}</span></td><td>${esc(p.name||'—')}${ALL[n].err?' <span class="neg">(تعذّر التحميل)</span>':''}</td><td class="c">${tot}</td><td class="c">${done}</td><td><div class="prog" style="height:10px;border-radius:5px"><div style="width:${pct}%"></div></div><small>${pct}%</small></td><td class="c neg">${dif}</td><td class="c" style="font-size:12px">${last?new Date(last).toLocaleString('en-GB'):'—'}</td></tr>`});
+ h+=`</table><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn o" id="reload">↻ تحديث</button><button class="btn g" id="expAll">⬇ تصدير كل الجرد (Excel)</button><label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="onlyDiff"> عرض الفروق فقط</label></div></div>
+ <div class="card"><h2>الأصناف المجرودة (${rows.length})</h2><div style="overflow:auto;max-height:65vh"><table id="tbl"></table></div></div>`;
+ $('#adminView').innerHTML=h;
+ const draw=()=>{const od=$('#onlyDiff').checked;const l=rows.filter(r=>!od||Math.abs(r.d)>1e-9).sort((a,b)=>a.it[0]-b.it[0]||String(a.it[1]).localeCompare(b.it[1])||a.it[2]-b.it[2]);
+  $('#tbl').innerHTML='<tr><th>الشخص</th><th>التصنيف</th><th>رقم</th><th>الصنف</th><th>بالنظام</th><th>الفعلي</th><th>الفرق</th><th>ملاحظة</th></tr>'+l.map(r=>`<tr><td><span class="pill" style="background:${COLORS[r.n-1]}">${r.n}</span> ${esc(r.person)}</td><td style="font-size:12px">${esc(D.cats[r.it[0]])}</td><td class="c">${r.it[2]}</td><td>${esc(r.it[3])}</td><td class="c ${r.it[5]<0?'neg':''}">${fmt(r.it[5])}</td><td class="c"><b>${fmt(+r.e.q)}</b></td><td class="c" style="color:${r.d>0?'#127a3a':r.d<0?'#c00000':'#888'};font-weight:bold">${r.d>0?'+':''}${fmt(r.d)}</td><td style="font-size:12px">${esc(r.e.n||'')}</td></tr>`).join('')};
+ draw();$('#onlyDiff').onchange=draw;$('#reload').onclick=renderTrack;
+ $('#expAll').onclick=()=>{const out=[['الشخص','التصنيف','المجموعة','رقم الصنف','اسم الصنف','الوحدة','الكمية بالنظام','الكمية الفعلية','الفرق','ملاحظات','وقت الإدخال']];
+  CONFIG.persons.forEach((p,i)=>{const its=ALL[i+1].items||{};D.items.filter(x=>p.cats.includes(x[0])).forEach(x=>{const e=its[x[2]]||{},c=e.q!==''&&e.q!=null;out.push([p.name||('الشخص '+(i+1)),D.cats[x[0]],x[1],x[2],x[3],x[4],x[5],c?+e.q:'',c?(+e.q-x[5]):'',e.n||'',e.t?new Date(e.t).toLocaleString('en-GB'):''])})});
+  dlCsv(out,'جرد_المخزن_الرئيسي_'+new Date().toISOString().slice(0,10)+'.csv')};
+}
+function dlCsv(rows,name){const csv='\ufeff'+rows.map(r=>r.map(v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=name;a.click();toast('تم التصدير')}
+
+// ---------- WORKER ----------
+let MINE=[],MYCATS=[],COUNTS={items:{}},CSHA=null,dirty=false,saving=false,saveT=null;
+const LKEY=()=>'jm_cache_p'+P;
+const counted=it=>{const s=COUNTS.items[it.code];return !!s&&s.q!==''&&s.q!=null};
+async function workerInit(){
+ const me=CONFIG.persons[P-1];if(!me){$('#sub').textContent='رابط غير صحيح';return}
+ MYCATS=me.cats.slice().sort((a,b)=>a-b);
+ MINE=D.items.filter(x=>MYCATS.includes(x[0])).map(x=>({cat:x[0],grp:x[1],code:x[2],name:x[3],unit:x[4],sys:x[5],k:norm(x[2]+' '+x[3])}));
+ $('#title').firstChild.textContent='جرد المخزن الرئيسي — '+(me.name||('الشخص '+P));
+ $('#sub').textContent=`الشخص رقم ${P} — ${MYCATS.length} تصنيف — رصيد النظام بتاريخ ${D.date}`;
+ $('#workerBar').style.display='block';$('#workerView').style.display='flex';
+ await pull();render();
+ window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+ window.addEventListener('online',()=>{if(dirty)scheduleSave(100)});
+}
+function mergeInto(base,other){for(const c in other.items){const o=other.items[c],b=base.items[c];if(!b||(o.t||'')>(b.t||''))base.items[c]=o}return base}
+async function pull(){
+ setSync('wait','جاري التحميل…');
+ let local=null;try{local=JSON.parse(localStorage.getItem(LKEY())||'null')}catch(e){}
+ try{const r=await ghGet(`counts/p${P}.json`);COUNTS=r.data||{items:{}};CSHA=r.sha;
+  if(local&&local.pending){mergeInto(COUNTS,local);dirty=true;scheduleSave(300)}else setSync('ok','محفوظ في GitHub ✓')}
+ catch(e){if(local){COUNTS=local;dirty=!!local.pending}setSync('err','غير متصل — يُحفظ في الجهاز مؤقتاً')}
+ COUNTS.items=COUNTS.items||{};
+}
+function cacheLocal(){try{localStorage.setItem(LKEY(),JSON.stringify({items:COUNTS.items,pending:dirty}))}catch(e){}}
+function scheduleSave(ms){clearTimeout(saveT);saveT=setTimeout(doSave,ms??1500)}
+async function doSave(){
+ if(saving){scheduleSave(800);return}if(!dirty)return;
+ saving=true;setSync('wait','جاري الحفظ…');
+ const me=CONFIG.persons[P-1];
+ const payload=()=>({person:P,name:me.name||'',items:COUNTS.items,updated:new Date().toISOString()});
+ try{CSHA=await ghPut(`counts/p${P}.json`,payload(),CSHA,`جرد ${me.name||'الشخص '+P}`);dirty=false;setSync('ok','محفوظ في GitHub ✓')}
+ catch(e){
+  if(e.conflict){try{const r=await ghGet(`counts/p${P}.json`);if(r.data)mergeInto(COUNTS,{items:Object.fromEntries(Object.entries(r.data.items||{}).filter(([c,o])=>!COUNTS.items[c]||(o.t||'')>(COUNTS.items[c].t||'')))});CSHA=r.sha;
+    CSHA=await ghPut(`counts/p${P}.json`,payload(),CSHA,`جرد ${me.name||'الشخص '+P}`);dirty=false;setSync('ok','محفوظ في GitHub ✓')}catch(e2){setSync('err','لم يُحفظ — سيُعاد المحاولة');scheduleSave(5000)}}
+  else{setSync('err','غير متصل — يُحفظ في الجهاز مؤقتاً');scheduleSave(8000)}
+ }
+ saving=false;cacheLocal();
+}
+function render(){
+ const q=norm($('#q').value.trim()),f=$('#filter').value,terms=q.split(/\s+/).filter(Boolean);
+ let list=MINE.filter(it=>terms.every(t=>it.k.includes(t)));
+ if(f==='todo')list=list.filter(it=>!counted(it));
+ if(f==='done')list=list.filter(counted);
+ if(f==='diff')list=list.filter(it=>counted(it)&&Math.abs(+COUNTS.items[it.code].q-it.sys)>1e-9);
+ if(f==='neg')list=list.filter(it=>it.sys<0);
+ const by={};MINE.forEach(it=>{(by[it.cat]=by[it.cat]||{t:0,d:0}).t++;if(counted(it))by[it.cat].d++});
+ $('#nav').innerHTML=MYCATS.filter(c=>by[c]).map(c=>`<a data-c="${c}" class="${by[c].d===by[c].t?'done':''}"><span>${esc(D.cats[c])}</span><span class="c">${by[c].d}/${by[c].t}</span></a>`).join('');
+ document.querySelectorAll('#nav a').forEach(a=>a.onclick=()=>{const el=document.getElementById('cat'+a.dataset.c);
+  if(!el){$('#q').value='';$('#filter').value='all';render();setTimeout(()=>a.onclick(),50);return}
+  scrollTo({top:el.getBoundingClientRect().top+scrollY-170,behavior:'smooth'});$('#nav').classList.remove('open')});
+ updStats(list.length);
+ const gc={};list.forEach(it=>{const k=it.cat+'|'+it.grp;gc[k]=(gc[k]||0)+1});
+ let h='',pc=-1,pg=null;
+ list.forEach(it=>{
+  if(it.cat!==pc){h+=`<div class="cat" id="cat${it.cat}">${esc(D.cats[it.cat])}</div>`;pc=it.cat;pg=null}
+  if(it.grp!==pg){h+=`<div class="grp">${esc(it.grp)} <span>(${gc[it.cat+'|'+it.grp]})</span></div>`;pg=it.grp}
+  const s=COUNTS.items[it.code]||{},c=counted(it),d=c?(+s.q-it.sys):null;
+  h+=`<div class="item ${c?'counted':''}" data-code="${it.code}">
+   <div class="nm"><span class="code">${it.code}</span> — <span class="name">${esc(it.name)}</span> <span class="unit">(${esc(it.unit)})</span>${c&&s.t?`<span class="when">✓ ${new Date(s.t).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</span>`:''}</div>
+   <div class="sys ${it.sys<0?'neg':''}"><small>بالنظام</small>${fmt(it.sys)}</div>
+   <div class="qc"><input class="q" type="number" inputmode="decimal" step="any" placeholder="الفعلي" value="${c?esc(s.q):''}"></div>
+   <div class="diff ${d==null?'':Math.abs(d)<1e-9?'z':d>0?'p':'m'}">${d==null?'':(d>0?'+':'')+fmt(d)}</div>
+   <div class="note"><input class="n" placeholder="ملاحظة (تالف، مكان مختلف…)" value="${esc(s.n||'')}"></div></div>`});
+ $('#main').innerHTML=h||'<div class="empty">لا توجد أصناف مطابقة</div>';
+}
+function updStats(shown){const done=MINE.filter(counted),dif=done.filter(it=>Math.abs(+COUNTS.items[it.code].q-it.sys)>1e-9);
+ $('#pbar').style.width=(MINE.length?done.length*100/MINE.length:0)+'%';
+ $('#stat').innerHTML=`<span>تم جرد <b>${done.length}</b> من <b>${MINE.length}</b></span><span>فيها فرق: <b class="neg">${dif.length}</b></span>`+(shown!=null?`<span>المعروض: <b>${shown}</b></span>`:'');
+ const by={};MINE.forEach(it=>{(by[it.cat]=by[it.cat]||{t:0,d:0}).t++;if(counted(it))by[it.cat].d++});
+ document.querySelectorAll('#nav a').forEach(a=>{const b=by[a.dataset.c];a.querySelector('.c').textContent=b.d+'/'+b.t;a.classList.toggle('done',b.d===b.t)})}
+$('#main').addEventListener('input',e=>{const row=e.target.closest('.item');if(!row)return;const code=row.dataset.code,s=COUNTS.items[code]=COUNTS.items[code]||{};
+ if(e.target.classList.contains('q')){s.q=e.target.value;s.t=new Date().toISOString();const it=MINE.find(x=>String(x.code)===code),c=s.q!=='',d=c?(+s.q-it.sys):null;
+  row.classList.toggle('counted',c);const de=row.querySelector('.diff');de.className='diff '+(d==null?'':Math.abs(d)<1e-9?'z':d>0?'p':'m');de.textContent=d==null?'':(d>0?'+':'')+fmt(d)}
+ if(e.target.classList.contains('n')){s.n=e.target.value;s.t=s.t||new Date().toISOString()}
+ if((s.q===''||s.q==null)&&!s.n){COUNTS.items[code]={q:'',n:'',t:new Date().toISOString()}}
+ dirty=true;cacheLocal();setSync('wait','لم يُحفظ بعد…');scheduleSave();clearTimeout(window._st);window._st=setTimeout(()=>updStats(),400)});
+$('#main').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('q')){e.preventDefault();const all=[...document.querySelectorAll('input.q')],i=all.indexOf(e.target);if(all[i+1]){all[i+1].focus();all[i+1].select()}}});
+let tq;$('#q').addEventListener('input',()=>{clearTimeout(tq);tq=setTimeout(()=>{render();scrollTo(0,0)},200)});
+$('#filter').onchange=()=>{render();scrollTo(0,0)};
+$('#menuBtn').onclick=()=>$('#nav').classList.toggle('open');
+$('#refreshBtn').onclick=async()=>{if(dirty){await doSave()}const c=await ghGet('config.json').catch(()=>null);if(c&&c.data){CONFIG=c.data;CONFIG_SHA=c.sha}await workerReinit()};
+async function workerReinit(){const me=CONFIG.persons[P-1];MYCATS=me.cats.slice().sort((a,b)=>a-b);MINE=D.items.filter(x=>MYCATS.includes(x[0])).map(x=>({cat:x[0],grp:x[1],code:x[2],name:x[3],unit:x[4],sys:x[5],k:norm(x[2]+' '+x[3])}));await pull();render();toast('تم التحديث')}
+if(!ADMIN)$('#menuBtn').style.display='';else $('#menuBtn').remove();
+boot();
+</script>
+</body>
+</html>
