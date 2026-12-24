@@ -66,6 +66,13 @@ th{background:var(--navy);color:#fff;position:sticky;top:0}
 td.c{text-align:center}
 .tabs{display:flex;gap:6px}
 .tabs button{border:0;border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer;background:rgba(255,255,255,.15);color:#fff}
+.tabs{flex-wrap:wrap}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:8px 0}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fbfcfe}
+.kpi .l{font-size:12px;color:#555}.kpi .v{font-size:20px;font-weight:bold;color:var(--navy);margin-top:4px}
+.kpi.red .v{color:#c00000}.kpi.green .v{color:#127a3a}
+.flag{display:inline-block;font-size:11px;border-radius:4px;padding:1px 6px;margin:1px;background:#fff3cd;color:#7a5200}
+.flag.r{background:#f8d7da;color:#8b0000}
 .tabs button.on{background:var(--gold);color:#000;font-weight:bold}
 .pill{display:inline-block;padding:2px 8px;border-radius:12px;color:#fff;font-size:12px}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:.3s;z-index:50;pointer-events:none}
@@ -85,7 +92,7 @@ td.c{text-align:center}
  <div class="top">
   <button class="btn o" id="menuBtn" style="background:#fff">☰ الأقسام</button>
   <h1 id="title">جرد المخزن الرئيسي — شركة جدار الساطع التجارية<small id="sub">جاري التحميل…</small></h1>
-  <div class="tabs" id="adminTabs" style="display:none"><button data-t="assign" class="on">التوزيع والروابط</button><button data-t="track">متابعة الجرد</button></div>
+  <div class="tabs" id="adminTabs" style="display:none"><button data-t="assign" class="on">التوزيع والروابط</button><button data-t="track">متابعة الجرد</button><button data-t="points">نقاط الجرد</button><button data-t="costs">التكاليف والفروقات</button></div>
   <span class="sync" id="sync">…</span>
  </div>
  <div id="workerBar" style="display:none">
@@ -185,7 +192,7 @@ function adminInit(){
  renderAdmin();
 }
 async function loadAll(){ALL={};await Promise.all([1,2,3,4,5].map(async n=>{try{ALL[n]=(await ghGet(`counts/p${n}.json`)).data||{items:{}}}catch(e){ALL[n]={items:{},err:1}}}))}
-function renderAdmin(){if(ATAB==='assign')renderAssign();else renderTrack()}
+function renderAdmin(){if(ATAB==='assign')renderAssign();else if(ATAB==='points')renderPoints();else if(ATAB==='costs')renderCosts();else renderTrack()}
 function renderAssign(){
  const cc=catCount(),tot=[0,0,0,0,0];D.cats.forEach((c,i)=>{const p=personOfCat(i);if(p>=0)tot[p]+=cc[i]||0});
  const un=D.cats.map((c,i)=>i).filter(i=>personOfCat(i)<0&&cc[i]);
@@ -270,6 +277,164 @@ async function renderTrack(cached){
   CONFIG.persons.forEach((p,i)=>{const its=ALL[i+1].items||{};D.items.filter(x=>p.cats.includes(x[0])).forEach(x=>{const e=its[x[2]]||{},c=e.q!==''&&e.q!=null;out.push([p.name||('الشخص '+(i+1)),D.cats[x[0]],x[1],x[2],x[3],x[4],x[5],c?+e.q:'',c?(+e.q-x[5]):'',e.n||'',e.t?new Date(e.t).toLocaleString('en-GB'):''])})});
   dlCsv(out,'جرد_المخزن_الرئيسي_'+new Date().toISOString().slice(0,10)+'.csv')};
 }
+
+// ================= shared helpers for points / costs =================
+let NP=null, COSTS=null, COSTS_SHA=null;
+function loadXLSX(){return window.XLSX?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(new Error('تعذّر تحميل مكتبة Excel'));document.head.appendChild(s)})}
+// minimal .xlsx writer (no external library): stored ZIP + inline strings, RTL sheet
+const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC_T[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function zipStore(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+ files.forEach(([name,txt])=>{const nb=enc.encode(name),db=enc.encode(txt),crc=crc32(db);
+  const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint32(14,crc,true);h.setUint32(18,db.length,true);h.setUint32(22,db.length,true);h.setUint16(26,nb.length,true);
+  parts.push(new Uint8Array(h.buffer),nb,db);
+  const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint32(16,crc,true);c.setUint32(20,db.length,true);c.setUint32(24,db.length,true);c.setUint16(28,nb.length,true);c.setUint32(42,off,true);
+  cen.push(new Uint8Array(c.buffer),nb);off+=30+nb.length+db.length});
+ const cs=cen.reduce((a,b)=>a+b.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+ return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+function xEsc(v){return String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'')}
+function colName(i){let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s}
+function buildXlsx(aoa,sheet,widths,boldRows){
+ const rows=aoa.map((r,ri)=>'<row r="'+(ri+1)+'">'+r.map((v,ci)=>{if(v===''||v==null)return '';const ref=colName(ci)+(ri+1),st=boldRows&&boldRows.includes(ri)?' s="1"':'';
+  return (typeof v==='number'&&isFinite(v))?`<c r="${ref}"${st}><v>${v}</v></c>`:`<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${xEsc(v)}</t></is></c>`}).join('')+'</row>').join('');
+ const cols=widths?'<cols>'+widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')+'</cols>':'';
+ const sh=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews>${cols}<sheetData>${rows}</sheetData></worksheet>`;
+ const NS='http://schemas.openxmlformats.org';
+ return zipStore([
+  ['[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="${NS}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
+  ['_rels/.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${NS}/package/2006/relationships"><Relationship Id="rId1" Type="${NS}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+  ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${NS}/spreadsheetml/2006/main" xmlns:r="${NS}/officeDocument/2006/relationships"><sheets><sheet name="${xEsc(sheet||'Sheet')}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+  ['xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${NS}/package/2006/relationships"><Relationship Id="rId1" Type="${NS}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${NS}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+  ['xl/styles.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${NS}/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+  ['xl/worksheets/sheet1.xml',sh]])}
+function saveXlsx(aoa,name,sheet,widths,boldRows){const b=buildXlsx(aoa,sheet,widths,boldRows),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('تم التصدير')}
+async function ensureCounts(){if(!Object.keys(ALL).length){setSync('wait','جاري التحميل…');await loadAll();setSync('ok','محدّث ✓')}}
+function countedMap(){const m={};CONFIG.persons.forEach((p,i)=>{const its=(ALL[i+1]||{}).items||{};for(const c in its){const e=its[c];if(e.q===''||e.q==null)continue;if(!m[c]||(e.t||'')>(m[c].t||''))m[c]={...e,n:i+1,person:p.name||('الشخص '+(i+1))}}});return m}
+const today=()=>new Date().toISOString().slice(0,10);
+
+// ================= نقاط الجرد =================
+const PF={q:'',show:'counted',p:''};
+async function renderPoints(){
+ $('#adminView').innerHTML='<div class="empty">جاري التحميل…</div>';
+ try{if(!NP)NP=await (await fetch('np.json?v='+Date.now(),{cache:'no-store'})).json();await ensureCounts()}catch(e){$('#adminView').innerHTML='<div class="empty">تعذّر التحميل: '+esc(e.message)+'</div>';return}
+ const site={};D.items.forEach(x=>site[x[2]]=x);
+ const cm=countedMap();
+ // decide which template row receives the count: same unit as the site item, first match
+ const used=new Set(),target={};
+ NP.rows.forEach((r,i)=>{const it=site[r[0]];if(!it||target[r[0]]!=null)return;if(r[2]===it[4])target[r[0]]=i});
+ const rows=NP.rows.map((r,i)=>{const c=cm[r[0]],isT=target[r[0]]===i;return {r,i,c:isT?c:null,other:!isT&&!!cm[r[0]],it:site[r[0]]}});
+ const inNP=new Set(NP.rows.map(r=>r[0]));
+ const extra=Object.keys(cm).filter(c=>!inNP.has(+c)&&site[c]).map(c=>{const it=site[c];return {r:[+c,it[3],it[4],1,it[5],1,'','','عام'],c:cm[c],extra:true,it}});
+ const all=rows.concat(extra);
+ const nCounted=all.filter(x=>x.c).length;
+ let h=`<div class="card"><h2>نقاط الجرد — بنفس قالب DigitalPro</h2>
+ <p style="font-size:13px;color:#555;margin:0 0 8px">عمود <b>كمية الجرد</b> يتعبّى تلقائياً من جرد الأشخاص الخمسة. الصنف اللي له أكثر من وحدة تنكتب كميته في صف الوحدة اللي انجرد فيها فقط (باقي الوحدات تبقى فاضية حتى لا تنحسب مرتين).</p>
+ <div class="cards"><div class="kpi"><div class="l">صفوف القالب</div><div class="v">${NP.rows.length}</div></div><div class="kpi green"><div class="l">صفوف فيها كمية جرد</div><div class="v">${nCounted}</div></div>${extra.length?`<div class="kpi red"><div class="l">مجرودة وغير موجودة في القالب (أُضيفت آخر الملف)</div><div class="v">${extra.length}</div></div>`:''}</div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px">
+  <button class="btn g" id="npExpC">⬇ تصدير نقطة الجرد — المجرود فقط</button>
+  <button class="btn o" id="npExpA">⬇ تصدير نقطة الجرد — كل الصفوف</button>
+  <button class="btn o" id="npRe">↻ تحديث</button></div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+  <input type="search" id="npq" class="inp" style="flex:1;min-width:200px" placeholder="ابحث برقم الصنف أو اسمه…" value="${esc(PF.q)}">
+  <select id="nps" class="inp"><option value="counted">المجرود فقط</option><option value="all">كل الصفوف</option><option value="todo">لم يُجرد</option><option value="diff">فيها فرق</option></select>
+  <select id="npp" class="inp"><option value="">كل الأشخاص</option>${CONFIG.persons.map((p,i)=>`<option value="${i+1}">${i+1}. ${esc(p.name||'الشخص '+(i+1))}</option>`).join('')}</select></div>
+ <div style="overflow:auto;max-height:62vh"><table id="nptbl"></table></div></div>`;
+ $('#adminView').innerHTML=h;$('#nps').value=PF.show;$('#npp').value=PF.p;
+ const draw=()=>{const terms=norm(PF.q.trim()).split(/\s+/).filter(Boolean);
+  let l=all.filter(x=>{if(PF.show==='counted'&&!x.c)return false;if(PF.show==='todo'&&(x.c||x.other))return false;
+   if(PF.show==='diff'&&!(x.c&&Math.abs(+x.c.q-x.r[4])>1e-9))return false;if(PF.p&&!(x.c&&x.c.n==PF.p))return false;
+   if(terms.length){const k=norm(x.r[0]+' '+x.r[1]);if(!terms.every(t=>k.includes(t)))return false}return true});
+  const lim=l.slice(0,1500);
+  $('#nptbl').innerHTML='<tr><th>رقم الصنف</th><th>اسم الصنف</th><th>الوحدة</th><th>المخزن</th><th style="background:#9c6500">كمية الجرد</th><th>الكمية المتوفرة بالنظام</th><th>الفرق</th><th>الشخص</th></tr>'+
+   lim.map(x=>{const d=x.c?(+x.c.q-x.r[4]):null;return `<tr style="${x.other?'color:#999':''}${x.extra?';background:#fff3cd':''}"><td class="c">${x.r[0]}</td><td>${esc(x.r[1])}</td><td class="c">${esc(x.r[2])}</td><td class="c">${x.r[3]}</td><td class="c" style="font-weight:bold;background:#fffbea">${x.c?fmt(+x.c.q):(x.other?'<small>وحدة أخرى</small>':'')}</td><td class="c ${x.r[4]<0?'neg':''}">${fmt(x.r[4])}</td><td class="c" style="font-weight:bold;color:${d>0?'#127a3a':d<0?'#c00000':'#888'}">${d==null?'':(d>0?'+':'')+fmt(d)}</td><td style="font-size:12px">${x.c?`<span class="pill" style="background:${COLORS[x.c.n-1]}">${x.c.n}</span> ${esc(x.c.person)}`:''}</td></tr>`}).join('')+
+   (l.length>lim.length?`<tr><td colspan="8" class="c" style="color:#666">يعرض أول 1500 من ${l.length} — استخدم البحث أو الفلاتر</td></tr>`:'')+(l.length?'':'<tr><td colspan="8" class="c" style="padding:18px;color:#666">لا توجد صفوف مطابقة</td></tr>')};
+ draw();
+ let t;$('#npq').oninput=()=>{clearTimeout(t);t=setTimeout(()=>{PF.q=$('#npq').value;draw()},200)};
+ $('#nps').onchange=()=>{PF.show=$('#nps').value;draw()};$('#npp').onchange=()=>{PF.p=$('#npp').value;draw()};
+ $('#npRe').onclick=async()=>{ALL={};NP=null;renderPoints()};
+ const exp=(onlyCounted)=>{const out=[NP.header];all.forEach(x=>{if(onlyCounted&&!x.c)return;const r=x.r.slice();out.push([r[0],r[1],r[2],r[3],x.c?+x.c.q:'',r[4],r[5],r[6],r[7],r[8]])});
+  saveXlsx(out,`نقطة_الجرد_المخزن_الرئيسي_${onlyCounted?'المجرود':'كامل'}_${today()}.xlsx`,'Sheet',[10,42,12,8,12,20,12,14,14,16])};
+ $('#npExpC').onclick=()=>exp(true);$('#npExpA').onclick=()=>exp(false);
+}
+
+// ================= التكاليف والفروقات =================
+function parseStockReport(aoa){
+ const WH=['المخزن الرئيسي','مستودع الخالدية'],out={};let n=0;
+ aoa.forEach(row=>{const wi=row.findIndex(v=>typeof v==='string'&&WH.includes(v.trim()));if(wi<0)return;
+  const nums=[];for(let i=0;i<wi;i++)if(typeof row[i]==='number')nums.push(row[i]);
+  const after=row.slice(wi+1);const code=[...after].reverse().find(v=>typeof v==='number');if(!Number.isInteger(code)||nums.length<5)return;
+  const strs=after.filter(v=>typeof v==='string'&&v.trim());
+  const wh=row[wi].trim();if(wh!=='المخزن الرئيسي')return;
+  out[code]={c:nums[nums.length-2],p:nums[nums.length-1],s:nums[nums.length-3],u:strs[0]||''};n++});
+ return {items:out,n};
+}
+async function loadCosts(){try{const r=await ghGet('costs.json');COSTS=r.data;COSTS_SHA=r.sha}catch(e){COSTS=null}}
+const CF={view:'review',q:'',sort:'abs',dir:-1};
+async function renderCosts(){
+ $('#adminView').innerHTML='<div class="empty">جاري التحميل…</div>';
+ await ensureCounts();if(COSTS===null)await loadCosts();
+ const upl=`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label class="btn o" style="cursor:pointer">📄 رفع تقرير المخزون (xls) لتحديث التكاليف<input type="file" id="cUp" accept=".xls,.xlsx" style="display:none"></label><span style="font-size:12px;color:#555">نفس تقرير «بيانات الأصناف» اللي تصدّره من DigitalPro. التكاليف تُحفظ في مستودع البيانات الخاص فقط.</span></div>`;
+ if(!COSTS){$('#adminView').innerHTML=`<div class="card"><h2>التكاليف والفروقات</h2><p>ما فيه تكاليف محفوظة بعد. ارفع تقرير المخزون مرة وحدة وتنحسب كل الأرقام.</p>${upl}</div>`;bindUpload();return}
+ const site={};D.items.forEach(x=>site[x[2]]=x);const cm=countedMap();
+ const R=[];for(const c in cm){const it=site[c];if(!it)continue;const e=cm[c],q=+e.q,s0=it[5],d=q-s0,k=COSTS.items[c],cost=k?k.c:null;
+  const flags=[];const dv=cost!=null?d*cost:null;
+  if(cost==null)flags.push(['ما له تكلفة في التقرير','']);
+  if(s0<0)flags.push(['رصيد سالب بالنظام','r']);
+  if(q===0&&s0>0)flags.push(['غير موجود فعلياً','r']);
+  if(dv!=null&&Math.abs(dv)>=500)flags.push(['فرق كبير بالقيمة','r']);
+  if(Math.abs(d)>=10&&s0!==0&&Math.abs(d)>Math.abs(s0)*0.5)flags.push(['فرق أكبر من 50%','']);
+  if(Math.abs(q-Math.round(q))>1e-6||Math.abs(s0-Math.round(s0))>1e-6)flags.push(['كسور — راجع الوحدة','']);
+  if((e.n_note||e.n||'')&&typeof e.n==='string'&&e.n.trim())flags.push(['فيه ملاحظة','']);
+  R.push({code:+c,name:it[3],unit:it[4],cat:D.cats[it[0]],pn:e.n,person:e.person,note:typeof e.n==='string'?e.n:'',s:s0,q,d,cost,sv:cost!=null?Math.max(0,s0)*cost:0,qv:cost!=null?q*cost:0,dv,flags})}
+ // e.n is person number in countedMap; note stored in original entry — recover
+ R.forEach(r=>{const its=(ALL[r.pn]||{}).items||{};const e=its[r.code];r.note=e&&e.n?String(e.n):'';if(r.note.trim())r.flags.push(['فيه ملاحظة',''])});
+ R.forEach(r=>{r.flags=r.flags.filter(f=>!(f[0]==='فيه ملاحظة'&&!r.note.trim())).filter((f,i,a)=>a.findIndex(g=>g[0]===f[0])===i)});
+ const short=R.filter(r=>r.dv!=null&&r.dv<-1e-9),sur=R.filter(r=>r.dv!=null&&r.dv>1e-9),eq=R.filter(r=>Math.abs(r.d)<1e-9);
+ const S=a=>a.reduce((x,r)=>x+(r.dv||0),0);const shortV=-S(short),surV=S(sur),net=surV-shortV;
+ const money=v=>(Math.round(v*100)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const grp=(key)=>{const m={};R.forEach(r=>{const k=r[key];const g=m[k]=m[k]||{k,n:0,sh:0,su:0};g.n++;if(r.dv<0)g.sh-=r.dv;else if(r.dv>0)g.su+=r.dv});return Object.values(m).sort((a,b)=>(b.sh+b.su)-(a.sh+a.su))};
+ const review=R.filter(r=>r.flags.some(f=>f[1]==='r')||(r.dv!=null&&Math.abs(r.dv)>=200)).sort((a,b)=>Math.abs(b.dv||0)-Math.abs(a.dv||0));
+ let h=`<div class="card"><h2>التكاليف والفروقات — الأصناف المجرودة (${R.length})</h2>
+ <div style="font-size:12px;color:#555;margin-bottom:6px">التكلفة = متوسط التكلفة من تقرير المخزون (آخر رفع: ${COSTS.uploaded?new Date(COSTS.uploaded).toLocaleString('en-GB'):'—'}${COSTS.file?' — '+esc(COSTS.file):''}). الكمية بالنظام من رصيد الموقع ${esc(D.date)}.</div>
+ <div class="cards">
+  <div class="kpi"><div class="l">قيمة الرصيد بالنظام (للمجرود)</div><div class="v">${money(R.reduce((x,r)=>x+r.sv,0))}</div></div>
+  <div class="kpi"><div class="l">قيمة الجرد الفعلي</div><div class="v">${money(R.reduce((x,r)=>x+r.qv,0))}</div></div>
+  <div class="kpi red"><div class="l">إجمالي العجز (${short.length} صنف)</div><div class="v">−${money(shortV)}</div></div>
+  <div class="kpi green"><div class="l">إجمالي الفائض (${sur.length} صنف)</div><div class="v">+${money(surV)}</div></div>
+  <div class="kpi ${net<0?'red':'green'}"><div class="l">الصافي (الفائض − العجز)</div><div class="v">${net<0?'صافي عجز ':'صافي فائض '}${money(Math.abs(net))}</div></div>
+  <div class="kpi"><div class="l">مطابق تماماً</div><div class="v">${eq.length}</div></div>
+ </div>${upl}</div>
+ <div class="card"><h2>حسب الشخص</h2><table><tr><th>الشخص</th><th>المجرود</th><th>العجز</th><th>الفائض</th><th>الصافي</th></tr>${grp('person').map(g=>`<tr><td>${esc(g.k)}</td><td class="c">${g.n}</td><td class="c neg">−${money(g.sh)}</td><td class="c" style="color:#127a3a">+${money(g.su)}</td><td class="c" style="font-weight:bold;color:${g.su-g.sh<0?'#c00000':'#127a3a'}">${g.su-g.sh<0?'عجز ':'فائض '}${money(Math.abs(g.su-g.sh))}</td></tr>`).join('')}</table></div>
+ <div class="card"><h2>حسب التصنيف</h2><div style="overflow:auto;max-height:40vh"><table><tr><th>التصنيف</th><th>المجرود</th><th>العجز</th><th>الفائض</th><th>الصافي</th></tr>${grp('cat').map(g=>`<tr><td>${esc(g.k)}</td><td class="c">${g.n}</td><td class="c neg">−${money(g.sh)}</td><td class="c" style="color:#127a3a">+${money(g.su)}</td><td class="c" style="font-weight:bold;color:${g.su-g.sh<0?'#c00000':'#127a3a'}">${g.su-g.sh<0?'عجز ':'فائض '}${money(Math.abs(g.su-g.sh))}</td></tr>`).join('')}</table></div></div>
+ <div class="card"><h2>الأصناف</h2>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+  <select id="cv" class="inp"><option value="review">⚠ تحتاج تسوية أو مراجعة (${review.length})</option><option value="short">العجز فقط (${short.length})</option><option value="sur">الفائض فقط (${sur.length})</option><option value="eq">المطابق (${eq.length})</option><option value="all">كل المجرود (${R.length})</option></select>
+  <input type="search" id="cq" class="inp" style="flex:1;min-width:200px" placeholder="ابحث برقم الصنف أو اسمه…" value="${esc(CF.q)}">
+  <button class="btn g" id="cExp">⬇ تصدير التكاليف والفروقات (Excel)</button></div>
+ <div style="overflow:auto;max-height:65vh"><table id="ctbl"></table></div></div>`;
+ $('#adminView').innerHTML=h;$('#cv').value=CF.view;bindUpload();
+ const COLS=[['code','رقم'],['name','الصنف'],['person','الشخص'],['s','بالنظام'],['q','الفعلي'],['d','فرق الكمية'],['cost','التكلفة'],['sv','قيمة النظام'],['qv','قيمة الجرد'],['dv','قيمة الفرق'],['abs','الأهمية'],['flags','ملاحظات المراجعة']];
+ const v=(r,k)=>k==='abs'?Math.abs(r.dv||0):k==='flags'?r.flags.length:(r[k]??0);
+ const draw=()=>{const terms=norm(CF.q.trim()).split(/\s+/).filter(Boolean);
+  let l=(CF.view==='review'?review:CF.view==='short'?short:CF.view==='sur'?sur:CF.view==='eq'?eq:R).filter(r=>!terms.length||terms.every(t=>norm(r.code+' '+r.name).includes(t)));
+  l=l.slice().sort((a,b)=>{const x=v(a,CF.sort),y=v(b,CF.sort);return ((typeof x==='number'&&typeof y==='number')?x-y:String(x).localeCompare(String(y),'ar'))*CF.dir});
+  $('#ctbl').innerHTML='<tr>'+COLS.map(([k,t])=>`<th data-k="${k}" style="cursor:pointer;white-space:nowrap">${t} ${CF.sort===k?(CF.dir>0?'▲':'▼'):'<span style="opacity:.4">⇅</span>'}</th>`).join('')+'</tr>'+
+   l.map(r=>`<tr><td class="c">${r.code}</td><td>${esc(r.name)} <small style="color:#777">(${esc(r.unit)})</small></td><td style="font-size:12px"><span class="pill" style="background:${COLORS[r.pn-1]}">${r.pn}</span> ${esc(r.person)}</td><td class="c ${r.s<0?'neg':''}">${fmt(r.s)}</td><td class="c"><b>${fmt(r.q)}</b></td><td class="c" style="font-weight:bold;color:${r.d>0?'#127a3a':r.d<0?'#c00000':'#888'}">${r.d>0?'+':''}${fmt(r.d)}</td><td class="c">${r.cost==null?'—':money(r.cost)}</td><td class="c">${money(r.sv)}</td><td class="c">${money(r.qv)}</td><td class="c" style="font-weight:bold;color:${(r.dv||0)>0?'#127a3a':(r.dv||0)<0?'#c00000':'#888'}">${r.dv==null?'—':((r.dv>0?'+':'')+money(r.dv))}</td><td class="c">${money(Math.abs(r.dv||0))}</td><td>${r.flags.map(f=>`<span class="flag ${f[1]}">${f[0]}</span>`).join('')}${r.note?`<div style="font-size:11px;color:#555">📝 ${esc(r.note)}</div>`:''}</td></tr>`).join('')+(l.length?'':'<tr><td colspan="12" class="c" style="padding:18px;color:#666">لا توجد أصناف</td></tr>');
+  document.querySelectorAll('#ctbl th[data-k]').forEach(th=>th.onclick=()=>{const k=th.dataset.k;if(CF.sort===k)CF.dir=-CF.dir;else{CF.sort=k;CF.dir=['name','person'].includes(k)?1:-1}draw()})};
+ draw();$('#cv').onchange=()=>{CF.view=$('#cv').value;draw()};let t;$('#cq').oninput=()=>{clearTimeout(t);t=setTimeout(()=>{CF.q=$('#cq').value;draw()},200)};
+ $('#cExp').onclick=()=>{const out=[['ملخص التكاليف والفروقات — المخزن الرئيسي — '+today()],[],['قيمة الرصيد بالنظام (للمجرود)',+R.reduce((x,r)=>x+r.sv,0).toFixed(2)],['قيمة الجرد الفعلي',+R.reduce((x,r)=>x+r.qv,0).toFixed(2)],['إجمالي العجز',-(+shortV.toFixed(2)),short.length+' صنف'],['إجمالي الفائض',+surV.toFixed(2),sur.length+' صنف'],['الصافي',+net.toFixed(2),net<0?'صافي عجز':'صافي فائض'],[],
+  ['رقم الصنف','اسم الصنف','الوحدة','التصنيف','الشخص','الكمية بالنظام','الكمية الفعلية','فرق الكمية','متوسط التكلفة','قيمة النظام','قيمة الجرد','قيمة الفرق','الحالة','ملاحظات المراجعة','ملاحظة الجرد']];
+  R.slice().sort((a,b)=>Math.abs(b.dv||0)-Math.abs(a.dv||0)).forEach(r=>out.push([r.code,r.name,r.unit,r.cat,r.person,r.s,r.q,r.d,r.cost??'',+r.sv.toFixed(2),+r.qv.toFixed(2),r.dv==null?'':+r.dv.toFixed(2),r.dv<0?'عجز':r.dv>0?'فائض':'مطابق',r.flags.map(f=>f[0]).join('، '),r.note]));
+  saveXlsx(out,'التكاليف_والفروقات_المخزن_الرئيسي_'+today()+'.xlsx','التكاليف والفروقات',[10,40,10,22,14,12,12,11,12,13,13,13,9,34,24],[0,8])};
+}
+function bindUpload(){const i=$('#cUp');if(!i)return;i.onchange=async()=>{const f=i.files[0];if(!f)return;setSync('wait','جاري قراءة التقرير…');
+ try{await loadXLSX();const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});const ws=wb.Sheets[wb.SheetNames[0]];const aoa=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true});
+  const {items,n}=parseStockReport(aoa);if(n<50)throw new Error('ما لقيت أصناف المخزن الرئيسي في الملف — تأكد إنه تقرير بيانات الأصناف');
+  const data={uploaded:new Date().toISOString(),file:f.name,items};
+  try{COSTS_SHA=await ghPut('costs.json',data,COSTS_SHA,'تحديث التكاليف')}catch(e){if(e.conflict){const r=await ghGet('costs.json');COSTS_SHA=await ghPut('costs.json',data,r.sha,'تحديث التكاليف')}else throw e}
+  COSTS=data;setSync('ok','محفوظ ✓');toast('تم تحديث التكاليف ('+n+' صنف)');renderCosts()}
+ catch(e){setSync('err','لم يُحفظ');toast('تعذّر: '+e.message)}}}
+
 function dlCsv(rows,name){const csv='\ufeff'+rows.map(r=>r.map(v=>{const num=typeof v==='number';v=String(v??'');if(!num&&/^[=+\-@\t\r]/.test(v))v="'"+v;return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=name;a.click();toast('تم التصدير')}
 
