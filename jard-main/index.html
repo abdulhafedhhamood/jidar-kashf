@@ -370,7 +370,7 @@ function parseStockReport(aoa){
  return {items:out,n};
 }
 async function loadCosts(){try{const r=await ghGet('costs.json');COSTS=r.data;COSTS_SHA=r.sha}catch(e){COSTS=null}}
-const CF={view:'review',q:'',sort:'abs',dir:-1};
+const CF={view:'review',q:'',sort:'abs',dir:-1,tm:''};
 async function renderCosts(silent){
  const keep={y:window.scrollY,f:document.activeElement&&document.activeElement.id,ss:document.activeElement&&document.activeElement.selectionStart};
  if(!silent){$('#adminView').innerHTML='<div class="empty">جاري التحميل…</div>';if(Date.now()-LAST_LOAD>AUTO_MS)ALL={}}
@@ -389,7 +389,7 @@ async function renderCosts(silent){
   if(Math.abs(d)>=10&&s0!==0&&Math.abs(d)>Math.abs(s0)*0.5)flags.push(['فرق أكبر من 50%','']);
   if(Math.abs(q-Math.round(q))>1e-6||Math.abs(s0-Math.round(s0))>1e-6)flags.push(['كسور — راجع الوحدة','']);
   if((e.n_note||e.n||'')&&typeof e.n==='string'&&e.n.trim())flags.push(['فيه ملاحظة','']);
-  R.push({code:+c,name:it[3],unit:it[4],cat:D.cats[it[0]],pn:e.n,person:e.person,note:typeof e.n==='string'?e.n:'',s:s0,q,d,cost,sv:cost!=null?Math.max(0,s0)*cost:0,qv:cost!=null?q*cost:0,dv,flags})}
+  R.push({t:e.t||'',code:+c,name:it[3],unit:it[4],cat:D.cats[it[0]],pn:e.n,person:e.person,note:typeof e.n==='string'?e.n:'',s:s0,q,d,cost,sv:cost!=null?Math.max(0,s0)*cost:0,qv:cost!=null?q*cost:0,dv,flags})}
  // e.n is person number in countedMap; note stored in original entry — recover
  R.forEach(r=>{const its=(ALL[r.pn]||{}).items||{};const e=its[r.code];r.note=e&&e.n?String(e.n):'';if(r.note.trim())r.flags.push(['فيه ملاحظة',''])});
  R.forEach(r=>{r.flags=r.flags.filter(f=>!(f[0]==='فيه ملاحظة'&&!r.note.trim())).filter((f,i,a)=>a.findIndex(g=>g[0]===f[0])===i)});
@@ -414,21 +414,27 @@ async function renderCosts(silent){
  <div class="card"><h2>الأصناف</h2>
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
   <select id="cv" class="inp"><option value="review">⚠ تحتاج تسوية أو مراجعة (${review.length})</option><option value="short">العجز فقط (${short.length})</option><option value="sur">الفائض فقط (${sur.length})</option><option value="eq">المطابق (${eq.length})</option><option value="all">كل المجرود (${R.length})</option></select>
+  <select id="ctm" class="inp"><option value="">🕒 كل الأوقات</option><option value="10">آخر 10 دقائق</option><option value="20">آخر 20 دقيقة</option><option value="30">آخر 30 دقيقة</option><option value="60">آخر ساعة</option><option value="day">اليوم</option></select>
   <input type="search" id="cq" class="inp" style="flex:1;min-width:200px" placeholder="ابحث برقم الصنف أو اسمه…" value="${esc(CF.q)}">
+  <span id="ccount" style="align-self:center;font-size:12px;color:#555"></span>
   <button class="btn g" id="cExp">⬇ تصدير التكاليف والفروقات (Excel)</button></div>
  <div style="overflow:auto;max-height:65vh"><table id="ctbl"></table></div></div>`;
- $('#adminView').innerHTML=h;$('#cv').value=CF.view;bindUpload();
+ $('#adminView').innerHTML=h;$('#cv').value=CF.view;$('#ctm').value=CF.tm;bindUpload();
  $('#cNow').onclick=()=>autoRefresh(true);updAuto();
  if(silent){window.scrollTo(0,keep.y);if(keep.f){const e=document.getElementById(keep.f);if(e){e.focus();try{if(keep.ss!=null)e.setSelectionRange(keep.ss,keep.ss)}catch(_){}}}}
- const COLS=[['code','رقم'],['name','الصنف'],['person','الشخص'],['s','بالنظام'],['q','الفعلي'],['d','فرق الكمية'],['cost','التكلفة'],['sv','قيمة النظام'],['qv','قيمة الجرد'],['dv','قيمة الفرق'],['abs','الأهمية'],['flags','ملاحظات المراجعة']];
+ const COLS=[['code','رقم'],['name','الصنف'],['person','الشخص'],['t','وقت الجرد'],['s','بالنظام'],['q','الفعلي'],['d','فرق الكمية'],['cost','التكلفة'],['sv','قيمة النظام'],['qv','قيمة الجرد'],['dv','قيمة الفرق'],['abs','الأهمية'],['flags','ملاحظات المراجعة']];
  const v=(r,k)=>k==='abs'?Math.abs(r.dv||0):k==='flags'?r.flags.length:(r[k]??0);
  const draw=()=>{const terms=norm(CF.q.trim()).split(/\s+/).filter(Boolean);
-  let l=(CF.view==='review'?review:CF.view==='short'?short:CF.view==='sur'?sur:CF.view==='eq'?eq:R).filter(r=>!terms.length||terms.every(t=>norm(r.code+' '+r.name).includes(t)));
+  const now=Date.now(),sod=new Date().setHours(0,0,0,0);
+  const inTime=r=>{if(!CF.tm)return true;const ts=Date.parse(r.t);if(!ts)return false;return CF.tm==='day'?ts>=sod:now-ts<=(+CF.tm)*60000};
+  let l=(CF.view==='review'?review:CF.view==='short'?short:CF.view==='sur'?sur:CF.view==='eq'?eq:R).filter(r=>inTime(r)&&(!terms.length||terms.every(t=>norm(r.code+' '+r.name).includes(t))));
+  const ls=l.filter(r=>r.dv<0).reduce((x,r)=>x-r.dv,0),lp=l.filter(r=>r.dv>0).reduce((x,r)=>x+r.dv,0);
+  $('#ccount').innerHTML=`${l.length} صنف — عجز <b style="color:#c00000">${money(ls)}</b> · فائض <b style="color:#127a3a">${money(lp)}</b> · الصافي <b style="color:${lp-ls<0?'#c00000':'#127a3a'}">${lp-ls<0?'عجز ':'فائض '}${money(Math.abs(lp-ls))}</b>`;
   l=l.slice().sort((a,b)=>{const x=v(a,CF.sort),y=v(b,CF.sort);return ((typeof x==='number'&&typeof y==='number')?x-y:String(x).localeCompare(String(y),'ar'))*CF.dir});
   $('#ctbl').innerHTML='<tr>'+COLS.map(([k,t])=>`<th data-k="${k}" style="cursor:pointer;white-space:nowrap">${t} ${CF.sort===k?(CF.dir>0?'▲':'▼'):'<span style="opacity:.4">⇅</span>'}</th>`).join('')+'</tr>'+
-   l.map(r=>`<tr><td class="c">${r.code}</td><td>${esc(r.name)} <small style="color:#777">(${esc(r.unit)})</small></td><td style="font-size:12px"><span class="pill" style="background:${COLORS[r.pn-1]}">${r.pn}</span> ${esc(r.person)}</td><td class="c ${r.s<0?'neg':''}">${fmt(r.s)}</td><td class="c"><b>${fmt(r.q)}</b></td><td class="c" style="font-weight:bold;color:${r.d>0?'#127a3a':r.d<0?'#c00000':'#888'}">${r.d>0?'+':''}${fmt(r.d)}</td><td class="c">${r.cost==null?'—':money(r.cost)}</td><td class="c">${money(r.sv)}</td><td class="c">${money(r.qv)}</td><td class="c" style="font-weight:bold;color:${(r.dv||0)>0?'#127a3a':(r.dv||0)<0?'#c00000':'#888'}">${r.dv==null?'—':((r.dv>0?'+':'')+money(r.dv))}</td><td class="c">${money(Math.abs(r.dv||0))}</td><td>${r.flags.map(f=>`<span class="flag ${f[1]}">${f[0]}</span>`).join('')}${r.note?`<div style="font-size:11px;color:#555">📝 ${esc(r.note)}</div>`:''}</td></tr>`).join('')+(l.length?'':'<tr><td colspan="12" class="c" style="padding:18px;color:#666">لا توجد أصناف</td></tr>');
+   l.map(r=>`<tr><td class="c">${r.code}</td><td>${esc(r.name)} <small style="color:#777">(${esc(r.unit)})</small></td><td style="font-size:12px"><span class="pill" style="background:${COLORS[r.pn-1]}">${r.pn}</span> ${esc(r.person)}</td><td class="c" style="font-size:12px;white-space:nowrap">${r.t?new Date(r.t).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):''}</td><td class="c ${r.s<0?'neg':''}">${fmt(r.s)}</td><td class="c"><b>${fmt(r.q)}</b></td><td class="c" style="font-weight:bold;color:${r.d>0?'#127a3a':r.d<0?'#c00000':'#888'}">${r.d>0?'+':''}${fmt(r.d)}</td><td class="c">${r.cost==null?'—':money(r.cost)}</td><td class="c">${money(r.sv)}</td><td class="c">${money(r.qv)}</td><td class="c" style="font-weight:bold;color:${(r.dv||0)>0?'#127a3a':(r.dv||0)<0?'#c00000':'#888'}">${r.dv==null?'—':((r.dv>0?'+':'')+money(r.dv))}</td><td class="c">${money(Math.abs(r.dv||0))}</td><td>${r.flags.map(f=>`<span class="flag ${f[1]}">${f[0]}</span>`).join('')}${r.note?`<div style="font-size:11px;color:#555">📝 ${esc(r.note)}</div>`:''}</td></tr>`).join('')+(l.length?'':'<tr><td colspan="13" class="c" style="padding:18px;color:#666">لا توجد أصناف</td></tr>');
   document.querySelectorAll('#ctbl th[data-k]').forEach(th=>th.onclick=()=>{const k=th.dataset.k;if(CF.sort===k)CF.dir=-CF.dir;else{CF.sort=k;CF.dir=['name','person'].includes(k)?1:-1}draw()})};
- draw();$('#cv').onchange=()=>{CF.view=$('#cv').value;draw()};let t;$('#cq').oninput=()=>{clearTimeout(t);t=setTimeout(()=>{CF.q=$('#cq').value;draw()},200)};
+ draw();$('#cv').onchange=()=>{CF.view=$('#cv').value;draw()};$('#ctm').onchange=()=>{CF.tm=$('#ctm').value;if(CF.tm){CF.sort='t';CF.dir=-1;if(CF.view==='review'){CF.view='all';$('#cv').value='all'}}draw()};let t;$('#cq').oninput=()=>{clearTimeout(t);t=setTimeout(()=>{CF.q=$('#cq').value;draw()},200)};
  $('#cExp').onclick=()=>{const out=[['ملخص التكاليف والفروقات — المخزن الرئيسي — '+today()],[],['قيمة الرصيد بالنظام (للمجرود)',+R.reduce((x,r)=>x+r.sv,0).toFixed(2)],['قيمة الجرد الفعلي',+R.reduce((x,r)=>x+r.qv,0).toFixed(2)],['إجمالي العجز',-(+shortV.toFixed(2)),short.length+' صنف'],['إجمالي الفائض',+surV.toFixed(2),sur.length+' صنف'],['الصافي',+net.toFixed(2),net<0?'صافي عجز':'صافي فائض'],[],
   ['رقم الصنف','اسم الصنف','الوحدة','التصنيف','الشخص','الكمية بالنظام','الكمية الفعلية','فرق الكمية','متوسط التكلفة','قيمة النظام','قيمة الجرد','قيمة الفرق','الحالة','ملاحظات المراجعة','ملاحظة الجرد']];
   R.slice().sort((a,b)=>Math.abs(b.dv||0)-Math.abs(a.dv||0)).forEach(r=>out.push([r.code,r.name,r.unit,r.cat,r.person,r.s,r.q,r.d,r.cost??'',+r.sv.toFixed(2),+r.qv.toFixed(2),r.dv==null?'':+r.dv.toFixed(2),r.dv<0?'عجز':r.dv>0?'فائض':'مطابق',r.flags.map(f=>f[0]).join('، '),r.note]));
