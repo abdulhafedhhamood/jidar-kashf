@@ -191,7 +191,8 @@ function adminInit(){
  document.querySelectorAll('#adminTabs button').forEach(b=>b.onclick=()=>{ATAB=b.dataset.t;document.querySelectorAll('#adminTabs button').forEach(x=>x.classList.toggle('on',x===b));renderAdmin()});
  renderAdmin();
 }
-async function loadAll(){ALL={};await Promise.all([1,2,3,4,5].map(async n=>{try{ALL[n]=(await ghGet(`counts/p${n}.json`)).data||{items:{}}}catch(e){ALL[n]={items:{},err:1}}}))}
+let LAST_LOAD=0;
+async function loadAll(){LAST_LOAD=Date.now();ALL={};await Promise.all([1,2,3,4,5].map(async n=>{try{ALL[n]=(await ghGet(`counts/p${n}.json`)).data||{items:{}}}catch(e){ALL[n]={items:{},err:1}}}))}
 function renderAdmin(){if(ATAB==='assign')renderAssign();else if(ATAB==='points')renderPoints();else if(ATAB==='costs')renderCosts();else renderTrack()}
 function renderAssign(){
  const cc=catCount(),tot=[0,0,0,0,0];D.cats.forEach((c,i)=>{const p=personOfCat(i);if(p>=0)tot[p]+=cc[i]||0});
@@ -370,9 +371,12 @@ function parseStockReport(aoa){
 }
 async function loadCosts(){try{const r=await ghGet('costs.json');COSTS=r.data;COSTS_SHA=r.sha}catch(e){COSTS=null}}
 const CF={view:'review',q:'',sort:'abs',dir:-1};
-async function renderCosts(){
- $('#adminView').innerHTML='<div class="empty">جاري التحميل…</div>';
+async function renderCosts(silent){
+ const keep={y:window.scrollY,f:document.activeElement&&document.activeElement.id,ss:document.activeElement&&document.activeElement.selectionStart};
+ if(!silent){$('#adminView').innerHTML='<div class="empty">جاري التحميل…</div>';if(Date.now()-LAST_LOAD>AUTO_MS)ALL={}}
  await ensureCounts();if(COSTS===null)await loadCosts();
+ if(ATAB!=='costs')return;
+ AUTO_NEXT=Date.now()+AUTO_MS;
  const upl=`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label class="btn o" style="cursor:pointer">📄 رفع تقرير المخزون (xls) لتحديث التكاليف<input type="file" id="cUp" accept=".xls,.xlsx" style="display:none"></label><span style="font-size:12px;color:#555">نفس تقرير «بيانات الأصناف» اللي تصدّره من DigitalPro. التكاليف تُحفظ في مستودع البيانات الخاص فقط.</span></div>`;
  if(!COSTS){$('#adminView').innerHTML=`<div class="card"><h2>التكاليف والفروقات</h2><p>ما فيه تكاليف محفوظة بعد. ارفع تقرير المخزون مرة وحدة وتنحسب كل الأرقام.</p>${upl}</div>`;bindUpload();return}
  const site={};D.items.forEach(x=>site[x[2]]=x);const cm=countedMap();
@@ -395,6 +399,7 @@ async function renderCosts(){
  const grp=(key)=>{const m={};R.forEach(r=>{const k=r[key];const g=m[k]=m[k]||{k,n:0,sh:0,su:0};g.n++;if(r.dv<0)g.sh-=r.dv;else if(r.dv>0)g.su+=r.dv});return Object.values(m).sort((a,b)=>(b.sh+b.su)-(a.sh+a.su))};
  const review=R.filter(r=>r.flags.some(f=>f[1]==='r')||(r.dv!=null&&Math.abs(r.dv)>=200)).sort((a,b)=>Math.abs(b.dv||0)-Math.abs(a.dv||0));
  let h=`<div class="card"><h2>التكاليف والفروقات — الأصناف المجرودة (${R.length})</h2>
+ <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;margin:-2px 0 8px"><span id="cAuto" style="background:#e8f5ec;color:#127a3a;border-radius:6px;padding:3px 8px"></span><button class="btn o" id="cNow" style="padding:3px 10px;font-size:12px">↻ تحديث الآن</button></div>
  <div style="font-size:12px;color:#555;margin-bottom:6px">التكلفة = متوسط التكلفة من تقرير المخزون (آخر رفع: ${COSTS.uploaded?new Date(COSTS.uploaded).toLocaleString('en-GB'):'—'}${COSTS.file?' — '+esc(COSTS.file):''}). الكمية بالنظام من رصيد الموقع ${esc(D.date)}.</div>
  <div class="cards">
   <div class="kpi"><div class="l">قيمة الرصيد بالنظام (للمجرود)</div><div class="v">${money(R.reduce((x,r)=>x+r.sv,0))}</div></div>
@@ -413,6 +418,8 @@ async function renderCosts(){
   <button class="btn g" id="cExp">⬇ تصدير التكاليف والفروقات (Excel)</button></div>
  <div style="overflow:auto;max-height:65vh"><table id="ctbl"></table></div></div>`;
  $('#adminView').innerHTML=h;$('#cv').value=CF.view;bindUpload();
+ $('#cNow').onclick=()=>autoRefresh(true);updAuto();
+ if(silent){window.scrollTo(0,keep.y);if(keep.f){const e=document.getElementById(keep.f);if(e){e.focus();try{if(keep.ss!=null)e.setSelectionRange(keep.ss,keep.ss)}catch(_){}}}}
  const COLS=[['code','رقم'],['name','الصنف'],['person','الشخص'],['s','بالنظام'],['q','الفعلي'],['d','فرق الكمية'],['cost','التكلفة'],['sv','قيمة النظام'],['qv','قيمة الجرد'],['dv','قيمة الفرق'],['abs','الأهمية'],['flags','ملاحظات المراجعة']];
  const v=(r,k)=>k==='abs'?Math.abs(r.dv||0):k==='flags'?r.flags.length:(r[k]??0);
  const draw=()=>{const terms=norm(CF.q.trim()).split(/\s+/).filter(Boolean);
@@ -427,6 +434,18 @@ async function renderCosts(){
   R.slice().sort((a,b)=>Math.abs(b.dv||0)-Math.abs(a.dv||0)).forEach(r=>out.push([r.code,r.name,r.unit,r.cat,r.person,r.s,r.q,r.d,r.cost??'',+r.sv.toFixed(2),+r.qv.toFixed(2),r.dv==null?'':+r.dv.toFixed(2),r.dv<0?'عجز':r.dv>0?'فائض':'مطابق',r.flags.map(f=>f[0]).join('، '),r.note]));
   saveXlsx(out,'التكاليف_والفروقات_المخزن_الرئيسي_'+today()+'.xlsx','التكاليف والفروقات',[10,40,10,22,14,12,12,11,12,13,13,13,9,34,24],[0,8])};
 }
+const AUTO_MS=60000;let AUTO_NEXT=0,AUTO_BUSY=false,AUTO_N=0;
+function updAuto(){const e=$('#cAuto');if(!e)return;const sec=Math.max(0,Math.ceil((AUTO_NEXT-Date.now())/1000));
+ e.textContent=AUTO_BUSY?'⏳ جاري التحديث…':`🔄 تحديث تلقائي كل دقيقة — آخر تحديث ${new Date(LAST_LOAD).toLocaleTimeString('en-GB')} — التالي بعد ${sec} ث`}
+async function autoRefresh(force){
+ if(AUTO_BUSY||ATAB!=='costs'||!K)return;if(!force&&(document.hidden||Date.now()<AUTO_NEXT))return;
+ const a=document.activeElement;if(!force&&a&&a.tagName==='SELECT')return;
+ AUTO_BUSY=true;updAuto();
+ try{await loadAll();if(force||++AUTO_N%5===0)await loadCosts();if(ATAB==='costs')await renderCosts(true);setSync('ok','محدّث ✓')}
+ catch(e){setSync('err','تعذّر التحديث');AUTO_NEXT=Date.now()+AUTO_MS}
+ finally{AUTO_BUSY=false;updAuto()}}
+setInterval(()=>{if(ATAB!=='costs')return;updAuto();autoRefresh(false)},1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ATAB==='costs'&&Date.now()-LAST_LOAD>AUTO_MS)autoRefresh(true)});
 function bindUpload(){const i=$('#cUp');if(!i)return;i.onchange=async()=>{const f=i.files[0];if(!f)return;setSync('wait','جاري قراءة التقرير…');
  try{await loadXLSX();const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});const ws=wb.Sheets[wb.SheetNames[0]];const aoa=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true});
   const {items,n}=parseStockReport(aoa);if(n<50)throw new Error('ما لقيت أصناف المخزن الرئيسي في الملف — تأكد إنه تقرير بيانات الأصناف');
