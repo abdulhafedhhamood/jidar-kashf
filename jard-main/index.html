@@ -177,6 +177,7 @@ function showSetup(err){
 
 // ---------- ADMIN ----------
 let ATAB='assign',ALL={};
+const TF={q:'',p:'',c:'',d:'',sort:'',dir:1};
 function adminInit(){
  $('#sub').textContent='صفحة المدير — رصيد النظام بتاريخ '+D.date+' — '+D.items.length+' صنف';
  $('#adminTabs').style.display='flex';$('#adminView').style.display='block';
@@ -216,9 +217,10 @@ async function saveConfig(){
  catch(e){if(e.conflict){try{const c=await ghGet('config.json');CONFIG_SHA=c.sha;CONFIG_SHA=await ghPut('config.json',CONFIG,CONFIG_SHA,'توزيع الجرد');setSync('ok','محفوظ ✓');toast('تم حفظ التوزيع')}catch(e2){setSync('err','لم يُحفظ');toast('تعذّر الحفظ')}}else{setSync('err','لم يُحفظ');toast('تعذّر الحفظ: '+e.message)}}
  b.disabled=false;
 }
-async function renderTrack(){
- $('#adminView').innerHTML='<div class="empty">جاري تحميل الجرد من GitHub…</div>';setSync('wait','جاري التحميل…');
- await loadAll();setSync('ok','محدّث ✓');
+function renderTrackFromCache(){renderTrack(true)}
+async function renderTrack(cached){
+ if(cached!==true){$('#adminView').innerHTML='<div class="empty">جاري تحميل الجرد من GitHub…</div>';setSync('wait','جاري التحميل…');
+ await loadAll();setSync('ok','محدّث ✓');}
  const byCode={};D.items.forEach(x=>byCode[x[2]]=x);
  const cc=catCount();
  let h=`<div class="card"><h2>تقدّم الجرد</h2><table><tr><th>#</th><th>الشخص</th><th>أصنافه</th><th>تم جرده</th><th>النسبة</th><th>فيها فرق</th><th>آخر إدخال</th></tr>`;
@@ -228,12 +230,42 @@ async function renderTrack(){
    rows.push({n,person:p.name||('الشخص '+n),it,e,d})}
   const pct=tot?Math.round(done*100/tot):0;
   h+=`<tr><td class="c"><span class="pill" style="background:${COLORS[i]}">${n}</span></td><td>${esc(p.name||'—')}${ALL[n].err?' <span class="neg">(تعذّر التحميل)</span>':''}</td><td class="c">${tot}</td><td class="c">${done}</td><td><div class="prog" style="height:10px;border-radius:5px"><div style="width:${pct}%"></div></div><small>${pct}%</small></td><td class="c neg">${dif}</td><td class="c" style="font-size:12px">${last?new Date(last).toLocaleString('en-GB'):'—'}</td></tr>`});
- h+=`</table><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn o" id="reload">↻ تحديث</button><button class="btn g" id="expAll">⬇ تصدير كل الجرد (Excel)</button><label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="onlyDiff"> عرض الفروق فقط</label></div></div>
- <div class="card"><h2>الأصناف المجرودة (${rows.length})</h2><div style="overflow:auto;max-height:65vh"><table id="tbl"></table></div></div>`;
+ h+=`</table><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn o" id="reload">↻ تحديث</button><button class="btn g" id="expAll">⬇ تصدير كل الجرد (Excel)</button></div></div>
+ <div class="card"><h2>الأصناف المجرودة (<span id="tcount">${rows.length}</span>)</h2>
+ <div class="tfilters" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+  <input type="search" id="tq" class="inp" style="flex:1;min-width:200px" placeholder="ابحث برقم الصنف أو اسمه أو الملاحظة…" value="${esc(TF.q)}">
+  <select id="tp" class="inp"><option value="">كل الأشخاص</option>${CONFIG.persons.map((p,i)=>`<option value="${i+1}" ${TF.p==i+1?'selected':''}>${i+1}. ${esc(p.name||'الشخص '+(i+1))}</option>`).join('')}</select>
+  <select id="tc" class="inp" style="max-width:240px"><option value="">كل التصنيفات</option>${[...new Set(rows.map(r=>r.it[0]))].sort((a,b)=>a-b).map(c=>`<option value="${c}" ${TF.c===String(c)?'selected':''}>${esc(D.cats[c])}</option>`).join('')}</select>
+  <select id="td" class="inp"><option value="">كل الحالات</option><option value="diff" ${TF.d==='diff'?'selected':''}>فيها فرق</option><option value="plus" ${TF.d==='plus'?'selected':''}>زيادة (+)</option><option value="minus" ${TF.d==='minus'?'selected':''}>نقص (−)</option><option value="match" ${TF.d==='match'?'selected':''}>مطابق</option><option value="note" ${TF.d==='note'?'selected':''}>فيها ملاحظة</option></select>
+  <button class="btn o" id="tclear">مسح الفلاتر</button>
+ </div>
+ <div style="overflow:auto;max-height:65vh"><table id="tbl"></table></div></div>`;
  $('#adminView').innerHTML=h;
- const draw=()=>{const od=$('#onlyDiff').checked;const l=rows.filter(r=>!od||Math.abs(r.d)>1e-9).sort((a,b)=>a.it[0]-b.it[0]||String(a.it[1]).localeCompare(b.it[1])||a.it[2]-b.it[2]);
-  $('#tbl').innerHTML='<tr><th>الشخص</th><th>التصنيف</th><th>رقم</th><th>الصنف</th><th>بالنظام</th><th>الفعلي</th><th>الفرق</th><th>ملاحظة</th></tr>'+l.map(r=>`<tr><td><span class="pill" style="background:${COLORS[r.n-1]}">${r.n}</span> ${esc(r.person)}</td><td style="font-size:12px">${esc(D.cats[r.it[0]])}</td><td class="c">${r.it[2]}</td><td>${esc(r.it[3])}</td><td class="c ${r.it[5]<0?'neg':''}">${fmt(r.it[5])}</td><td class="c"><b>${fmt(+r.e.q)}</b></td><td class="c" style="color:${r.d>0?'#127a3a':r.d<0?'#c00000':'#888'};font-weight:bold">${r.d>0?'+':''}${fmt(r.d)}</td><td style="font-size:12px">${esc(r.e.n||'')}</td></tr>`).join('')};
- draw();$('#onlyDiff').onchange=draw;$('#reload').onclick=renderTrack;
+ const COLS=[['person','الشخص'],['cat','التصنيف'],['code','رقم'],['name','الصنف'],['sys','بالنظام'],['q','الفعلي'],['d','الفرق'],['t','وقت الإدخال'],['note','ملاحظة']];
+ const val=(r,k)=>k==='person'?r.n:k==='cat'?D.cats[r.it[0]]:k==='code'?r.it[2]:k==='name'?r.it[3]:k==='sys'?r.it[5]:k==='q'?+r.e.q:k==='d'?r.d:k==='t'?(r.e.t||''):(r.e.n||'');
+ const draw=()=>{
+  const q=norm(TF.q.trim()),terms=q.split(/\s+/).filter(Boolean);
+  let l=rows.filter(r=>{
+   if(TF.p&&r.n!=TF.p)return false;
+   if(TF.c!==''&&String(r.it[0])!==TF.c)return false;
+   const df=Math.abs(r.d)>1e-9;
+   if(TF.d==='diff'&&!df)return false; if(TF.d==='plus'&&!(r.d>1e-9))return false; if(TF.d==='minus'&&!(r.d<-1e-9))return false;
+   if(TF.d==='match'&&df)return false; if(TF.d==='note'&&!(r.e.n||'').trim())return false;
+   if(terms.length){const k=norm(r.it[2]+' '+r.it[3]+' '+(r.e.n||''));if(!terms.every(t=>k.includes(t)))return false}
+   return true});
+  if(TF.sort){const k=TF.sort,dir=TF.dir;l.sort((a,b)=>{const x=val(a,k),y=val(b,k);const c=(typeof x==='number'&&typeof y==='number')?x-y:String(x).localeCompare(String(y),'ar');return c*dir||a.it[2]-b.it[2]})}
+  else l.sort((a,b)=>a.it[0]-b.it[0]||String(a.it[1]).localeCompare(b.it[1])||a.it[2]-b.it[2]);
+  $('#tcount').textContent=l.length===rows.length?rows.length:(l.length+' من '+rows.length);
+  $('#tbl').innerHTML='<tr>'+COLS.map(([k,t])=>`<th data-k="${k}" style="cursor:pointer;white-space:nowrap" title="اضغط للترتيب">${t} ${TF.sort===k?(TF.dir>0?'▲':'▼'):'<span style="opacity:.4">⇅</span>'}</th>`).join('')+'</tr>'+
+   (l.length?l.map(r=>`<tr><td><span class="pill" style="background:${COLORS[r.n-1]}">${r.n}</span> ${esc(r.person)}</td><td style="font-size:12px">${esc(D.cats[r.it[0]])}</td><td class="c">${r.it[2]}</td><td>${esc(r.it[3])}</td><td class="c ${r.it[5]<0?'neg':''}">${fmt(r.it[5])}</td><td class="c"><b>${fmt(+r.e.q)}</b></td><td class="c" style="color:${r.d>0?'#127a3a':r.d<0?'#c00000':'#888'};font-weight:bold">${r.d>0?'+':''}${fmt(r.d)}</td><td class="c" style="font-size:12px;white-space:nowrap">${r.e.t?new Date(r.e.t).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):''}</td><td style="font-size:12px">${esc(r.e.n||'')}</td></tr>`).join(''):`<tr><td colspan="${COLS.length}" class="c" style="padding:20px;color:#666">لا توجد أصناف مطابقة</td></tr>`);
+  document.querySelectorAll('#tbl th[data-k]').forEach(th=>th.onclick=()=>{const k=th.dataset.k;if(TF.sort===k){if(TF.dir===1)TF.dir=-1;else{TF.sort='';TF.dir=1}}else{TF.sort=k;TF.dir=1}draw()});
+ };
+ let tqT;$('#tq').oninput=()=>{clearTimeout(tqT);tqT=setTimeout(()=>{TF.q=$('#tq').value;draw()},200)};
+ $('#tp').onchange=()=>{TF.p=$('#tp').value?+$('#tp').value:'';draw()};
+ $('#tc').onchange=()=>{TF.c=$('#tc').value;draw()};
+ $('#td').onchange=()=>{TF.d=$('#td').value;draw()};
+ $('#tclear').onclick=()=>{TF.q='';TF.p='';TF.c='';TF.d='';TF.sort='';TF.dir=1;renderTrackFromCache()};
+ draw();$('#reload').onclick=renderTrack;
  $('#expAll').onclick=()=>{const out=[['الشخص','التصنيف','المجموعة','رقم الصنف','اسم الصنف','الوحدة','الكمية بالنظام','الكمية الفعلية','الفرق','ملاحظات','وقت الإدخال']];
   CONFIG.persons.forEach((p,i)=>{const its=ALL[i+1].items||{};D.items.filter(x=>p.cats.includes(x[0])).forEach(x=>{const e=its[x[2]]||{},c=e.q!==''&&e.q!=null;out.push([p.name||('الشخص '+(i+1)),D.cats[x[0]],x[1],x[2],x[3],x[4],x[5],c?+e.q:'',c?(+e.q-x[5]):'',e.n||'',e.t?new Date(e.t).toLocaleString('en-GB'):''])})});
   dlCsv(out,'جرد_المخزن_الرئيسي_'+new Date().toISOString().slice(0,10)+'.csv')};
