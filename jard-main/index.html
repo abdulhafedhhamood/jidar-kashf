@@ -92,7 +92,7 @@ td.c{text-align:center}
  <div class="top">
   <button class="btn o" id="menuBtn" style="background:#fff">☰ الأقسام</button>
   <h1 id="title">جرد المخزن الرئيسي — شركة جدار الساطع التجارية<small id="sub">جاري التحميل…</small></h1>
-  <div class="tabs" id="adminTabs" style="display:none"><button data-t="assign" class="on">التوزيع والروابط</button><button data-t="track">متابعة الجرد</button><button data-t="points">نقاط الجرد</button><button data-t="costs">التكاليف والفروقات</button></div>
+  <div class="tabs" id="adminTabs" style="display:none"><button data-t="assign" class="on">التوزيع والروابط</button><button data-t="track">متابعة الجرد</button><button data-t="points">نقاط الجرد</button><button data-t="costs">التكاليف والفروقات</button><button data-t="approve">اعتماد المراجعة</button></div>
   <span class="sync" id="sync">…</span>
  </div>
  <div id="workerBar" style="display:none">
@@ -130,7 +130,8 @@ const H=new URLSearchParams(location.hash.slice(1));
 let K=H.get('k')||'';
 try{if(K)localStorage.setItem('jm_k',K);else K=localStorage.getItem('jm_k')||''}catch(e){}
 const P=H.get('p')?+H.get('p'):null;            // worker number 1..5
-const ADMIN=!P;                                   // no p => manager page
+const RV=H.get('r')?+H.get('r'):null;             // reviewer number 1..3
+const ADMIN=!P&&!RV;                              // no p/r => manager page
 
 // ---------- GitHub storage ----------
 const b64e=s=>{const b=new TextEncoder().encode(s);let x='';for(let i=0;i<b.length;i+=0x8000)x+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(x)};
@@ -160,6 +161,8 @@ function defaultConfig(){return {persons:D.secs.map(s=>({name:'',cats:s.cats.sli
 function catCount(){const c={};D.items.forEach(x=>c[x[0]]=(c[x[0]]||0)+1);return c}
 function personOfCat(ci){for(let i=0;i<CONFIG.persons.length;i++)if(CONFIG.persons[i].cats.includes(ci))return i;return -1}
 function link(n){return location.origin+location.pathname+'#k='+encodeURIComponent(K)+'&p='+n}
+function rlink(n){return location.origin+location.pathname+'#k='+encodeURIComponent(K)+'&r='+n}
+function reviewers(){CONFIG.reviewers=CONFIG.reviewers||[];while(CONFIG.reviewers.length<3)CONFIG.reviewers.push({name:'',persons:[1,2,3,4,5]});return CONFIG.reviewers}
 
 async function boot(){
  D=await (await fetch('data.json?v='+Date.now(),{cache:'no-store'})).json();
@@ -167,7 +170,7 @@ async function boot(){
  setSync('wait','جاري الاتصال…');
  try{const c=await ghGet('config.json');CONFIG=c.data||defaultConfig();CONFIG_SHA=c.sha;setSync('ok','متصل ✓')}
  catch(e){setSync('err','تعذّر الاتصال');if(!ADMIN){$('#sub').textContent=e.auth?'المفتاح في الرابط غير صالح أو منتهي — اطلب رابطاً جديداً من المدير':'تعذّر الاتصال بالإنترنت — حدّث الصفحة';return}showSetup((e.auth?'المفتاح غير صالح أو منتهي، أو ليس له صلاحية على المستودع. ':'تعذّر الاتصال بمستودع البيانات. ')+'('+e.message+')');return}
- if(ADMIN)adminInit();else workerInit();
+ if(ADMIN)adminInit();else if(RV)reviewerInit();else workerInit();
 }
 
 // ---------- setup ----------
@@ -192,8 +195,10 @@ function adminInit(){
  renderAdmin();
 }
 let LAST_LOAD=0;
-async function loadAll(){LAST_LOAD=Date.now();ALL={};await Promise.all([1,2,3,4,5].map(async n=>{try{ALL[n]=(await ghGet(`counts/p${n}.json`)).data||{items:{}}}catch(e){ALL[n]={items:{},err:1}}}))}
-function renderAdmin(){if(ATAB==='assign')renderAssign();else if(ATAB==='points')renderPoints();else if(ATAB==='costs')renderCosts();else renderTrack()}
+let APPR={items:{}},APPR_SHA=null,REVS={};
+async function loadAll(){LAST_LOAD=Date.now();ALL={};await Promise.all([1,2,3,4,5].map(async n=>{try{ALL[n]=(await ghGet(`counts/p${n}.json`)).data||{items:{}}}catch(e){ALL[n]={items:{},err:1}}}).concat([(async()=>{try{const r=await ghGet('reviews/approvals.json');APPR=r.data||{items:{}};APPR.items=APPR.items||{};APPR_SHA=r.sha}catch(e){}})()]))}
+async function loadReviews(){REVS={};await Promise.all([1,2,3].map(async n=>{try{REVS[n]=(await ghGet(`reviews/r${n}.json`)).data||{items:{}}}catch(e){REVS[n]={items:{},err:1}}}))}
+function renderAdmin(){if(ATAB==='assign')renderAssign();else if(ATAB==='points')renderPoints();else if(ATAB==='costs')renderCosts();else if(ATAB==='approve')renderApprove();else renderTrack()}
 function renderAssign(){
  const cc=catCount(),tot=[0,0,0,0,0];D.cats.forEach((c,i)=>{const p=personOfCat(i);if(p>=0)tot[p]+=cc[i]||0});
  const un=D.cats.map((c,i)=>i).filter(i=>personOfCat(i)<0&&cc[i]);
@@ -207,7 +212,19 @@ function renderAssign(){
  D.cats.forEach((c,i)=>{if(!cc[i])return;const p=personOfCat(i);
   h+=`<tr><td>${esc(c)}</td><td class="c">${cc[i]}</td><td><select class="assign" data-c="${i}" style="width:100%;border-right:6px solid ${p>=0?COLORS[p]:'#ccc'}"><option value="-1">— غير موزّع —</option>${CONFIG.persons.map((q,j)=>`<option value="${j}" ${j===p?'selected':''}>${j+1}. ${esc(q.name||'الشخص '+(j+1))}</option>`).join('')}</select></td></tr>`});
  h+='</table></div>';
+ h+=`<div class="card"><h2>المراجعون (حتى 3 أشخاص)</h2><p style="font-size:13px;color:#555;margin:0 0 8px">المراجع يشوف الأصناف المجرودة بس (بدون رصيد النظام)، ويحط ✓ للصحيح أو «مراجعة» مع الكمية الصحيحة. التصحيح ما ينعتمد إلا من تبويب «اعتماد المراجعة».</p><div class="persons">`+
+  reviewers().map((r,i)=>`<div class="pc" style="border-color:#555"><div class="hd"><span class="num" style="background:#555">م${i+1}</span><input class="inp rname" data-i="${i}" placeholder="اسم المراجع ${i+1}" value="${esc(r.name)}"></div>
+  <div class="meta">يراجع جرد: ${[1,2,3,4,5].map(n=>`<label style="white-space:nowrap;margin-left:6px"><input type="checkbox" class="rp" data-i="${i}" value="${n}" ${r.persons.includes(n)?'checked':''}> ${n}. ${esc(CONFIG.persons[n-1].name||'الشخص '+n)}</label>`).join(' ')}</div>
+  <div class="acts"><button class="btn w" data-rwa="${i+1}">إرسال واتساب</button><button class="btn o" data-rcp="${i+1}">نسخ الرابط</button></div></div>`).join('')+
+  `</div><button class="btn g" id="saveCfg2" style="margin-top:8px">💾 حفظ المراجعين</button></div>`;
  $('#adminView').innerHTML=h;
+ document.querySelectorAll('.rname').forEach(e=>e.oninput=()=>{reviewers()[+e.dataset.i].name=e.value;cfgDirty=true});
+ document.querySelectorAll('.rp').forEach(e=>e.onchange=()=>{const r=reviewers()[+e.dataset.i],n=+e.value;r.persons=r.persons.filter(x=>x!==n);if(e.checked)r.persons.push(n);r.persons.sort();cfgDirty=true});
+ $('#saveCfg2').onclick=saveConfig;
+ document.querySelectorAll('[data-rcp]').forEach(b=>b.onclick=async()=>{if(cfgDirty||!CONFIG_SHA)await saveConfig();try{await navigator.clipboard.writeText(rlink(+b.dataset.rcp));toast('تم نسخ رابط المراجع')}catch(e){prompt('انسخ الرابط:',rlink(+b.dataset.rcp))}});
+ document.querySelectorAll('[data-rwa]').forEach(b=>b.onclick=async()=>{const w=window.open('about:blank','_blank');if(cfgDirty||!CONFIG_SHA)await saveConfig();const n=+b.dataset.rwa,r=reviewers()[n-1];
+  const msg=`السلام عليكم ${r.name||''}\nهذا رابط مراجعة جرد المخزن الرئيسي الخاص فيك:\n${rlink(n)}\nراجع كل صنف مجرود: ✓ إذا الكمية صحيحة، أو «مراجعة» واكتب الكمية الصحيحة. الحفظ تلقائي.`;
+  const u='https://wa.me/?text='+encodeURIComponent(msg);if(w)w.location=u;else location.href=u});
  document.querySelectorAll('.pname').forEach(e=>e.oninput=()=>{CONFIG.persons[+e.dataset.i].name=e.value;cfgDirty=true});
  document.querySelectorAll('.pname').forEach(e=>e.onchange=()=>{const i=+e.dataset.i;document.querySelectorAll(`.assign option[value="${i}"]`).forEach(o=>o.textContent=(i+1)+'. '+(CONFIG.persons[i].name||'الشخص '+(i+1)))});
  document.querySelectorAll('.assign').forEach(e=>e.onchange=()=>{const ci=+e.dataset.c,to=+e.value;CONFIG.persons.forEach(p=>p.cats=p.cats.filter(x=>x!==ci));if(to>=0)CONFIG.persons[to].cats.push(ci);cfgDirty=true;renderAssign()});
@@ -219,7 +236,7 @@ function renderAssign(){
 }
 let cfgDirty=false;
 async function saveConfig(){
- const b=$('#saveCfg');b.disabled=true;setSync('wait','جاري الحفظ…');
+ const b=$('#saveCfg')||{};b.disabled=true;setSync('wait','جاري الحفظ…');
  CONFIG.updated=new Date().toISOString();
  try{CONFIG_SHA=await ghPut('config.json',CONFIG,CONFIG_SHA,'توزيع الجرد');cfgDirty=false;setSync('ok','محفوظ ✓');toast('تم حفظ التوزيع')}
  catch(e){if(e.conflict){try{const c=await ghGet('config.json');CONFIG_SHA=c.sha;CONFIG_SHA=await ghPut('config.json',CONFIG,CONFIG_SHA,'توزيع الجرد');setSync('ok','محفوظ ✓');toast('تم حفظ التوزيع')}catch(e2){setSync('err','لم يُحفظ');toast('تعذّر الحفظ')}}else{setSync('err','لم يُحفظ');toast('تعذّر الحفظ: '+e.message)}}
@@ -310,7 +327,8 @@ function buildXlsx(aoa,sheet,widths,boldRows){
   ['xl/worksheets/sheet1.xml',sh]])}
 function saveXlsx(aoa,name,sheet,widths,boldRows){const b=buildXlsx(aoa,sheet,widths,boldRows),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('تم التصدير')}
 async function ensureCounts(){if(!Object.keys(ALL).length){setSync('wait','جاري التحميل…');await loadAll();setSync('ok','محدّث ✓')}}
-function countedMap(){const m={};CONFIG.persons.forEach((p,i)=>{const its=(ALL[i+1]||{}).items||{};for(const c in its){const e=its[c];if(e.q===''||e.q==null)continue;if(!m[c]||(e.t||'')>(m[c].t||''))m[c]={...e,n:i+1,person:p.name||('الشخص '+(i+1))}}});return m}
+function rawCountedMap(){const m={};CONFIG.persons.forEach((p,i)=>{const its=(ALL[i+1]||{}).items||{};for(const c in its){const e=its[c];if(e.q===''||e.q==null)continue;if(!m[c]||(e.t||'')>(m[c].t||''))m[c]={...e,n:i+1,person:p.name||('الشخص '+(i+1))}}});return m}
+function countedMap(){const m=rawCountedMap();const A=(APPR&&APPR.items)||{};for(const c in m){const a=A[c];if(a&&a.d==='ok'&&(a.t||'')>(m[c].t||'')){m[c]={...m[c],q0:m[c].q,q:String(a.q),fixed:true,fixT:a.t}}}return m}
 const today=()=>new Date().toISOString().slice(0,10);
 
 // ================= نقاط الجرد =================
@@ -389,7 +407,7 @@ async function renderCosts(silent){
   if(Math.abs(d)>=10&&s0!==0&&Math.abs(d)>Math.abs(s0)*0.5)flags.push(['فرق أكبر من 50%','']);
   if(Math.abs(q-Math.round(q))>1e-6||Math.abs(s0-Math.round(s0))>1e-6)flags.push(['كسور — راجع الوحدة','']);
   if((e.n_note||e.n||'')&&typeof e.n==='string'&&e.n.trim())flags.push(['فيه ملاحظة','']);
-  R.push({t:e.t||'',code:+c,name:it[3],unit:it[4],cat:D.cats[it[0]],pn:e.n,person:e.person,note:typeof e.n==='string'?e.n:'',s:s0,q,d,cost,sv:cost!=null?Math.max(0,s0)*cost:0,qv:cost!=null?q*cost:0,dv,flags})}
+  R.push({fixed:!!e.fixed,q0:e.q0,t:e.t||'',code:+c,name:it[3],unit:it[4],cat:D.cats[it[0]],pn:e.n,person:e.person,note:typeof e.n==='string'?e.n:'',s:s0,q,d,cost,sv:cost!=null?Math.max(0,s0)*cost:0,qv:cost!=null?q*cost:0,dv,flags})}
  // e.n is person number in countedMap; note stored in original entry — recover
  R.forEach(r=>{const its=(ALL[r.pn]||{}).items||{};const e=its[r.code];r.note=e&&e.n?String(e.n):'';if(r.note.trim())r.flags.push(['فيه ملاحظة',''])});
  R.forEach(r=>{r.flags=r.flags.filter(f=>!(f[0]==='فيه ملاحظة'&&!r.note.trim())).filter((f,i,a)=>a.findIndex(g=>g[0]===f[0])===i)});
@@ -432,7 +450,7 @@ async function renderCosts(silent){
   $('#ccount').innerHTML=`${l.length} صنف — عجز <b style="color:#c00000">${money(ls)}</b> · فائض <b style="color:#127a3a">${money(lp)}</b> · الصافي <b style="color:${lp-ls<0?'#c00000':'#127a3a'}">${lp-ls<0?'عجز ':'فائض '}${money(Math.abs(lp-ls))}</b>`;
   l=l.slice().sort((a,b)=>{const x=v(a,CF.sort),y=v(b,CF.sort);return ((typeof x==='number'&&typeof y==='number')?x-y:String(x).localeCompare(String(y),'ar'))*CF.dir});
   $('#ctbl').innerHTML='<tr>'+COLS.map(([k,t])=>`<th data-k="${k}" style="cursor:pointer;white-space:nowrap">${t} ${CF.sort===k?(CF.dir>0?'▲':'▼'):'<span style="opacity:.4">⇅</span>'}</th>`).join('')+'</tr>'+
-   l.map(r=>`<tr><td class="c">${r.code}</td><td>${esc(r.name)} <small style="color:#777">(${esc(r.unit)})</small></td><td style="font-size:12px"><span class="pill" style="background:${COLORS[r.pn-1]}">${r.pn}</span> ${esc(r.person)}</td><td class="c" style="font-size:12px;white-space:nowrap">${r.t?new Date(r.t).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):''}</td><td class="c ${r.s<0?'neg':''}">${fmt(r.s)}</td><td class="c"><b>${fmt(r.q)}</b></td><td class="c" style="font-weight:bold;color:${r.d>0?'#127a3a':r.d<0?'#c00000':'#888'}">${r.d>0?'+':''}${fmt(r.d)}</td><td class="c">${r.cost==null?'—':money(r.cost)}</td><td class="c">${money(r.sv)}</td><td class="c">${money(r.qv)}</td><td class="c" style="font-weight:bold;color:${(r.dv||0)>0?'#127a3a':(r.dv||0)<0?'#c00000':'#888'}">${r.dv==null?'—':((r.dv>0?'+':'')+money(r.dv))}</td><td class="c">${money(Math.abs(r.dv||0))}</td><td>${r.flags.map(f=>`<span class="flag ${f[1]}">${f[0]}</span>`).join('')}${r.note?`<div style="font-size:11px;color:#555">📝 ${esc(r.note)}</div>`:''}</td></tr>`).join('')+(l.length?'':'<tr><td colspan="13" class="c" style="padding:18px;color:#666">لا توجد أصناف</td></tr>');
+   l.map(r=>`<tr><td class="c">${r.code}</td><td>${esc(r.name)} <small style="color:#777">(${esc(r.unit)})</small></td><td style="font-size:12px"><span class="pill" style="background:${COLORS[r.pn-1]}">${r.pn}</span> ${esc(r.person)}</td><td class="c" style="font-size:12px;white-space:nowrap">${r.t?new Date(r.t).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):''}</td><td class="c ${r.s<0?'neg':''}">${fmt(r.s)}</td><td class="c"><b>${fmt(r.q)}</b></td><td class="c" style="font-weight:bold;color:${r.d>0?'#127a3a':r.d<0?'#c00000':'#888'}">${r.d>0?'+':''}${fmt(r.d)}</td><td class="c">${r.cost==null?'—':money(r.cost)}</td><td class="c">${money(r.sv)}</td><td class="c">${money(r.qv)}</td><td class="c" style="font-weight:bold;color:${(r.dv||0)>0?'#127a3a':(r.dv||0)<0?'#c00000':'#888'}">${r.dv==null?'—':((r.dv>0?'+':'')+money(r.dv))}</td><td class="c">${money(Math.abs(r.dv||0))}</td><td>${r.flags.map(f=>`<span class="flag ${f[1]}">${f[0]}</span>`).join('')}${r.note?`<div style="font-size:11px;color:#555">📝 ${esc(r.note)}</div>`:''}${r.fixed?`<div style="font-size:11px;color:#127a3a">✔ مصحّح بالمراجعة (كان ${fmt(+r.q0)})</div>`:''}</td></tr>`).join('')+(l.length?'':'<tr><td colspan="13" class="c" style="padding:18px;color:#666">لا توجد أصناف</td></tr>');
   document.querySelectorAll('#ctbl th[data-k]').forEach(th=>th.onclick=()=>{const k=th.dataset.k;if(CF.sort===k)CF.dir=-CF.dir;else{CF.sort=k;CF.dir=['name','person'].includes(k)?1:-1}draw()})};
  draw();$('#cv').onchange=()=>{CF.view=$('#cv').value;draw()};$('#ctm').onchange=()=>{CF.tm=$('#ctm').value;if(CF.tm){CF.sort='t';CF.dir=-1;if(CF.view==='review'){CF.view='all';$('#cv').value='all'}}draw()};let t;$('#cq').oninput=()=>{clearTimeout(t);t=setTimeout(()=>{CF.q=$('#cq').value;draw()},200)};
  $('#cExp').onclick=()=>{const out=[['ملخص التكاليف والفروقات — المخزن الرئيسي — '+today()],[],['قيمة الرصيد بالنظام (للمجرود)',+R.reduce((x,r)=>x+r.sv,0).toFixed(2)],['قيمة الجرد الفعلي',+R.reduce((x,r)=>x+r.qv,0).toFixed(2)],['إجمالي العجز',-(+shortV.toFixed(2)),short.length+' صنف'],['إجمالي الفائض',+surV.toFixed(2),sur.length+' صنف'],['الصافي',+net.toFixed(2),net<0?'صافي عجز':'صافي فائض'],[],
@@ -459,6 +477,168 @@ function bindUpload(){const i=$('#cUp');if(!i)return;i.onchange=async()=>{const 
   try{COSTS_SHA=await ghPut('costs.json',data,COSTS_SHA,'تحديث التكاليف')}catch(e){if(e.conflict){const r=await ghGet('costs.json');COSTS_SHA=await ghPut('costs.json',data,r.sha,'تحديث التكاليف')}else throw e}
   COSTS=data;setSync('ok','محفوظ ✓');toast('تم تحديث التكاليف ('+n+' صنف)');renderCosts()}
  catch(e){setSync('err','لم يُحفظ');toast('تعذّر: '+e.message)}}}
+
+
+// ================= REVIEWER PAGE =================
+let MYREV={items:{}},MYREV_SHA=null,rvDirty=false,rvSaving=false,rvT=null;
+const RF={q:'',p:'',c:'',s:'todo'};
+function rvKey(){return 'jm_rev_'+RV}
+async function reviewerInit(){
+ const me=reviewers()[RV-1];if(!me||RV>3){$('#sub').textContent='رابط غير صحيح';return}
+ $('#title').firstChild.textContent='مراجعة الجرد — '+(me.name||('المراجع '+RV));
+ $('#sub').textContent='المراجع رقم '+RV+' — جرد المخزن الرئيسي';
+ $('#adminView').style.display='block';$('#menuBtn').style.setProperty('display','none','important');
+ $('#adminView').innerHTML='<div class="empty">جاري تحميل الأصناف المجرودة…</div>';
+ await rvPull();rvRender();
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&rvDirty)rvSave(true)});
+ window.addEventListener('pagehide',()=>{if(rvDirty)rvSave(true)});
+ window.addEventListener('online',()=>{if(rvDirty)rvSchedule(500)});
+ setInterval(()=>{if(!document.hidden&&!rvDirty&&!document.activeElement.matches('input,select'))rvRefresh()},120000);
+}
+async function rvPull(){
+ setSync('wait','جاري التحميل…');
+ let local=null;try{local=JSON.parse(localStorage.getItem(rvKey())||'null')}catch(e){}
+ try{await loadAll();const r=await ghGet(`reviews/r${RV}.json`);MYREV=r.data||{items:{}};MYREV.items=MYREV.items||{};MYREV_SHA=r.sha;
+  if(local&&local.pending){mergeInto(MYREV,local);rvDirty=true;rvSchedule(300)}else setSync('ok','محفوظ ✓')}
+ catch(e){if(local){MYREV=local;rvDirty=!!local.pending}setSync('err',e.auth?'المفتاح غير صالح — كلّم المدير':'غير متصل — يُحفظ في الجهاز مؤقتاً')}
+}
+async function rvRefresh(){try{await loadAll();rvRender(true)}catch(e){}}
+function rvCache(){try{localStorage.setItem(rvKey(),JSON.stringify({items:MYREV.items,pending:rvDirty}))}catch(e){}}
+function rvSchedule(ms){clearTimeout(rvT);rvT=setTimeout(rvSave,ms==null?4000:ms)}
+async function rvSave(keep){
+ clearTimeout(rvT);if(!rvDirty)return;if(rvSaving){if(!keep)rvSchedule(4000);return}
+ rvSaving=true;setSync('wait','جاري الحفظ…');const me=reviewers()[RV-1];
+ const payload=()=>({reviewer:RV,name:me.name||'',items:MYREV.items,updated:new Date().toISOString()});
+ const msg='مراجعة '+(me.name||'المراجع '+RV);
+ try{MYREV_SHA=await ghPut(`reviews/r${RV}.json`,payload(),MYREV_SHA,msg,keep);rvDirty=false;setSync('ok','محفوظ ✓')}
+ catch(e){
+  if(e.conflict){try{const r=await ghGet(`reviews/r${RV}.json`);if(r.data)for(const[c,o]of Object.entries(r.data.items||{})){const m=MYREV.items[c];if(!m||(o.t||'')>(m.t||''))MYREV.items[c]=o}MYREV_SHA=r.sha;MYREV_SHA=await ghPut(`reviews/r${RV}.json`,payload(),MYREV_SHA,msg,keep);rvDirty=false;setSync('ok','محفوظ ✓')}catch(e2){setSync('err','لم يُحفظ — يعاد المحاولة');if(!keep)rvSchedule(30000)}}
+  else if(e.rate){setSync('err','GitHub مشغول — يُحفظ بعد دقيقتين');rvSchedule(120000)}
+  else{setSync('err',e.auth?'المفتاح غير صالح — كلّم المدير':'غير متصل — محفوظ في الجهاز مؤقتاً');if(!keep)rvSchedule(30000)}}
+ rvSaving=false;rvCache();
+}
+function rvList(){
+ const me=reviewers()[RV-1],cm=rawCountedMap(),byCode={};D.items.forEach(x=>byCode[x[2]]=x);
+ return Object.keys(cm).filter(c=>byCode[c]&&me.persons.includes(cm[c].n)).map(c=>{const it=byCode[c],e=cm[c],r=MYREV.items[c]||null;
+  const stale=r&&(e.t||'')>(r.t||'');return {code:+c,cat:it[0],name:it[3],unit:it[4],q:+e.q,note:(((ALL[e.n]||{}).items||{})[c]||{}).n||'',t:e.t||'',pn:e.n,person:e.person,r,stale,k:norm(c+' '+it[3]),appr:(APPR.items||{})[c],_open:!!OPEN[c]}});
+}
+function rvRender(keepScroll){
+ const y=scrollY,fa=document.activeElement&&document.activeElement.id;
+ const all=rvList();const st=x=>!x.r?'todo':x.stale?'stale':x.r.s;
+ const cnt={todo:0,ok:0,fix:0,stale:0};all.forEach(x=>cnt[st(x)]++);
+ const terms=norm(RF.q.trim()).split(/\s+/).filter(Boolean);
+ const list=all.filter(x=>(RF.s==='all'||st(x)===RF.s||(RF.s==='todo'&&st(x)==='stale')||TOUCH[x.code])&&(!RF.p||x.pn==RF.p)&&(RF.c===''||x.cat==RF.c)&&terms.every(t=>x.k.includes(t))).sort((a,b)=>a.cat-b.cat||a.code-b.code);
+ const me=reviewers()[RV-1],cats=[...new Set(all.map(x=>x.cat))].sort((a,b)=>a-b);
+ const done=cnt.ok+cnt.fix,pct=all.length?Math.round(done*100/all.length):0;
+ let h=`<div class="card" style="padding:10px">
+ <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;margin-bottom:8px">${[['المجرود',all.length,'var(--navy)'],['باقي',cnt.todo+cnt.stale,'#b7791f'],['✓ صحيح',cnt.ok,'#127a3a'],['✎ مراجعة',cnt.fix,'#c00000']].map(([l,v,c])=>`<div style="border:1px solid var(--line);border-radius:8px;padding:6px 2px"><div style="font-size:11px;color:#555">${l}</div><div style="font-size:19px;font-weight:bold;color:${c}">${v}</div></div>`).join('')}</div>
+ <div class="prog" style="border-radius:4px;margin-bottom:8px"><div style="width:${pct}%"></div></div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap">
+ <input type="search" id="rq" class="inp" style="flex:1;min-width:180px;font-size:16px" placeholder="ابحث برقم الصنف أو اسمه…" value="${esc(RF.q)}">
+ <select id="rs" class="inp"><option value="todo">لم يُراجع (${cnt.todo+cnt.stale})</option><option value="ok">✓ صحيح (${cnt.ok})</option><option value="fix">✎ مراجعة (${cnt.fix})</option><option value="stale">تغيّر بعد المراجعة (${cnt.stale})</option><option value="all">الكل (${all.length})</option></select>
+ <select id="rp" class="inp"><option value="">كل الجرّادين</option>${me.persons.map(n=>`<option value="${n}">${n}. ${esc(CONFIG.persons[n-1].name||'الشخص '+n)}</option>`).join('')}</select>
+ <select id="rc" class="inp"><option value="">كل التصنيفات</option>${cats.map(c=>`<option value="${c}">${esc(D.cats[c])}</option>`).join('')}</select>
+ <button class="btn o" id="rref">↻ تحديث</button></div></div><div id="rlist">`;
+ let pc=-1;
+ list.slice(0,600).forEach(x=>{
+  if(x.cat!==pc){h+=`<div class="cat">${esc(D.cats[x.cat])}</div>`;pc=x.cat}
+  const s=st(x),r=x.r||{};
+  const ap=x.appr&&r.s==='fix'?(x.appr.d==='ok'&&x.appr.r==RV?'<span class="flag" style="background:#e3f5e9;color:#127a3a">✔ اعتمد المدير التصحيح</span>':x.appr.d==='no'&&x.appr.r==RV?'<span class="flag r">✖ رفض المدير التصحيح</span>':''):'';
+  h+=`<div class="item rv" data-code="${x.code}" style="grid-template-columns:1fr auto;background:${s==='ok'?'#f1fbf4':s==='fix'?'#fff6f6':s==='stale'?'#fff8e1':'#fff'}">
+   <div class="nm"><span class="code">${x.code}</span> — <span class="name">${esc(x.name)}</span> <span class="unit">(${esc(x.unit)})</span>
+    <div style="font-size:13px;margin-top:4px">الكمية المجرودة: <b style="font-size:17px;color:var(--navy)">${fmt(x.q)}</b> <span class="pill" style="background:${COLORS[x.pn-1]};margin-right:6px">${x.pn}. ${esc(x.person)}</span>${x.note?` <span style="color:#555">📝 ${esc(x.note)}</span>`:''}
+    ${s==='stale'?`<span class="flag">الجارد عدّل الكمية بعد مراجعتك (كانت ${fmt(+r.cq)})</span>`:''} ${ap}</div></div>
+   <div style="display:flex;gap:6px;align-items:center">
+    <button class="btn rok" style="background:${s==='ok'?'#127a3a':'#fff'};color:${s==='ok'?'#fff':'#127a3a'};border:2px solid #127a3a;font-size:18px;padding:6px 14px" title="الجرد صحيح">✓</button>
+    <button class="btn rfix" style="background:${s==='fix'?'#c00000':'#fff'};color:${s==='fix'?'#fff':'#c00000'};border:2px solid #c00000;padding:8px 10px">✎ مراجعة</button></div>
+   ${r.s==='fix'||x._open?`<div class="note" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;border-top:1px dashed #e0b4b4;padding-top:6px">
+    <b style="font-size:13px;color:#c00000">الجرد الصحيح:</b><input class="rq2" type="text" inputmode="decimal" autocomplete="off" style="width:110px;padding:8px;font-size:17px;text-align:center;border:2px solid #c00000;border-radius:8px" value="${r.s==='fix'?esc(r.q):''}" placeholder="الكمية">
+    <input class="rn" style="flex:1;min-width:150px;padding:7px;border:1px dashed #c9d2e2;border-radius:6px;font:inherit;font-size:13px" placeholder="سبب التصحيح (اختياري)" value="${esc(r.n||'')}">
+    ${r.s==='fix'?`<span style="font-size:13px;font-weight:bold;color:${+r.q-x.q>0?'#127a3a':'#c00000'}">الفرق ${(+r.q-x.q>0?'+':'')+fmt(+r.q-x.q)}</span>`:''}</div>`:''}
+  </div>`});
+ if(list.length>600)h+=`<div class="empty">يعرض أول 600 من ${list.length} — استخدم البحث أو الفلاتر</div>`;
+ if(!list.length)h+=`<div class="empty">${all.length?'لا توجد أصناف في هذا الفلتر':'ما فيه أصناف مجرودة للمراجعة بعد'}</div>`;
+ $('#adminView').innerHTML=h+'</div>';
+ $('#rs').value=RF.s;$('#rp').value=RF.p;$('#rc').value=RF.c;
+ let t;$('#rq').oninput=()=>{clearTimeout(t);t=setTimeout(()=>{RF.q=$('#rq').value;rvRender(true)},250)};
+ const clr=()=>{for(const k in TOUCH)delete TOUCH[k]};$('#rs').onchange=()=>{clr();RF.s=$('#rs').value;rvRender()};$('#rp').onchange=()=>{clr();RF.p=$('#rp').value;rvRender()};$('#rc').onchange=()=>{clr();RF.c=$('#rc').value;rvRender()};
+ $('#rref').onclick=async()=>{clr();if(rvDirty)await rvSave();await rvRefresh();toast('تم التحديث')};
+ const byCode={};list.forEach(x=>byCode[x.code]=x);
+ document.querySelectorAll('.item.rv').forEach(el=>{const code=el.dataset.code,x=byCode[code];
+  el.querySelector('.rok').onclick=()=>{TOUCH[code]=1;const cur=MYREV.items[code];if(cur&&cur.s==='ok'&&!x.stale)delete MYREV.items[code];else MYREV.items[code]={s:'ok',cq:x.q,t:new Date().toISOString()};rvDirty=true;rvCache();rvSchedule();rvRender(true)};
+  el.querySelector('.rfix').onclick=()=>{TOUCH[code]=1;const cur=MYREV.items[code];if(cur&&cur.s==='fix'&&!x.stale){delete MYREV.items[code];rvDirty=true;rvCache();rvSchedule();rvRender(true);return}
+   x._open=true;OPEN[code]=1;rvRender(true);const i=document.querySelector(`.item.rv[data-code="${code}"] .rq2`);if(i)i.focus()};
+  const qi=el.querySelector('.rq2'),ni=el.querySelector('.rn');
+  const commit=()=>{const v=normNum(qi.value);if(v===''||isNaN(+v)){return}const cur=MYREV.items[code]||{};
+   MYREV.items[code]={s:'fix',q:v,cq:x.q,n:ni?ni.value.trim():'',t:new Date().toISOString()};delete OPEN[code];rvDirty=true;rvCache();rvSchedule()};
+  if(qi){qi.onchange=()=>{commit();rvRender(true)};qi.onkeydown=e=>{if(e.key==='Enter'){qi.blur()}}}
+  if(ni)ni.onchange=()=>{if(MYREV.items[code]&&MYREV.items[code].s==='fix'){MYREV.items[code].n=ni.value.trim();MYREV.items[code].t=new Date().toISOString();rvDirty=true;rvCache();rvSchedule()}else commit()};
+ });
+ if(keepScroll){scrollTo(0,y);if(fa==='rq'){const e=$('#rq');e.focus();e.setSelectionRange(e.value.length,e.value.length)}}
+}
+const OPEN={},TOUCH={};
+
+
+// ================= MANAGER: approve review corrections =================
+const AF={s:'pending',q:'',r:''};
+async function saveAppr(mut){
+ setSync('wait','جاري الحفظ…');
+ const go=async()=>{APPR_SHA=await ghPut('reviews/approvals.json',APPR,APPR_SHA,'اعتماد المراجعة')};
+ mut(APPR);APPR.updated=new Date().toISOString();
+ try{await go()}catch(e){if(e.conflict){const r=await ghGet('reviews/approvals.json');const remote=(r.data&&r.data.items)||{};const mine=APPR.items;APPR={items:remote};for(const c in mine){if(!remote[c]||(mine[c].t||'')>(remote[c].t||''))APPR.items[c]=mine[c]}APPR_SHA=r.sha;await go()}else throw e}
+ setSync('ok','محفوظ ✓')}
+async function renderApprove(silent){
+ if(!silent){$('#adminView').innerHTML='<div class="empty">جاري تحميل المراجعات…</div>';setSync('wait','جاري التحميل…')}
+ try{await Promise.all([loadAll(),loadReviews()]);if(COSTS===null)await loadCosts()}catch(e){}
+ setSync('ok','محدّث ✓');if(ATAB!=='approve')return;
+ const cm=rawCountedMap(),byCode={};D.items.forEach(x=>byCode[x[2]]=x);
+ const RVS=reviewers(),rows=[],stat=RVS.map(()=>({ok:0,fix:0,stale:0}));
+ for(const n of [1,2,3]){const its=(REVS[n]||{}).items||{};for(const c in its){const r=its[c],e=cm[c],it=byCode[c];if(!it)continue;
+  const stale=!e||(e.t||'')>(r.t||'');if(r.s==='ok'){stat[n-1].ok++;continue}if(r.s!=='fix')continue;stat[n-1].fix++;if(stale)stat[n-1].stale++;
+  const a=(APPR.items||{})[c];const mine=a&&a.r==n&&String(a.q)===String(r.q)&&(a.t||'')>=(r.t||'');
+  const status=mine?(a.d==='ok'?'ok':'no'):'pending';const cost=COSTS&&COSTS.items&&COSTS.items[c]?COSTS.items[c].c:null;
+  const cq=e?+e.q:null,nq=+r.q,d=cq==null?null:nq-cq;
+  rows.push({code:+c,n,name:it[3],unit:it[4],cat:D.cats[it[0]],cq,nq,d,dv:cost!=null&&d!=null?d*cost:null,note:r.n||'',t:r.t,pn:e?e.n:null,person:e?e.person:'',stale,status,a,other:false})}}
+ // flag items where two reviewers disagree
+ const byC={};rows.forEach(r=>(byC[r.code]=byC[r.code]||[]).push(r));Object.values(byC).forEach(g=>{if(g.length>1)g.forEach(r=>r.other=true)});
+ const cnt={pending:0,ok:0,no:0};rows.forEach(r=>cnt[r.status]++);
+ const money=v=>(Math.round(v*100)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ let h=`<div class="card"><h2>اعتماد تصحيحات المراجعة</h2>
+ <p style="font-size:13px;color:#555;margin:0 0 8px">أي تصحيح تعتمده يحلّ محل كمية الجارد في «نقاط الجرد» و«التكاليف والفروقات». لو الجارد عدّل الكمية بعد الاعتماد، تُستخدم كميته الأحدث.</p>
+ <table style="max-width:760px"><tr><th>المراجع</th><th>✓ صحيح</th><th>✎ مراجعة</th><th>تغيّر بعد المراجعة</th><th>الرابط</th></tr>${RVS.map((r,i)=>`<tr><td>م${i+1}. ${esc(r.name||'المراجع '+(i+1))}</td><td class="c" style="color:#127a3a;font-weight:bold">${stat[i].ok}</td><td class="c" style="color:#c00000;font-weight:bold">${stat[i].fix}</td><td class="c">${stat[i].stale}</td><td class="c">${r.name?'✔':'<small style="color:#888">من «التوزيع والروابط»</small>'}</td></tr>`).join('')}</table></div>
+ <div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
+ <select id="as" class="inp"><option value="pending">بانتظار اعتمادك (${cnt.pending})</option><option value="ok">معتمد (${cnt.ok})</option><option value="no">مرفوض (${cnt.no})</option><option value="all">الكل (${rows.length})</option></select>
+ <select id="ar" class="inp"><option value="">كل المراجعين</option>${RVS.map((r,i)=>`<option value="${i+1}">م${i+1}. ${esc(r.name||'المراجع '+(i+1))}</option>`).join('')}</select>
+ <input type="search" id="aq" class="inp" style="flex:1;min-width:180px" placeholder="ابحث برقم الصنف أو اسمه…" value="${esc(AF.q)}">
+ <button class="btn o" id="aref">↻ تحديث</button><button class="btn g" id="aall">✔ اعتماد كل الظاهر</button></div>
+ <div style="overflow:auto;max-height:68vh"><table id="atbl"></table></div></div>`;
+ $('#adminView').innerHTML=h;$('#as').value=AF.s;$('#ar').value=AF.r;
+ const vis=()=>{const terms=norm(AF.q.trim()).split(/\s+/).filter(Boolean);return rows.filter(r=>(AF.s==='all'||r.status===AF.s)&&(!AF.r||r.n==AF.r)&&terms.every(t=>norm(r.code+' '+r.name).includes(t))).sort((a,b)=>Math.abs(b.dv||0)-Math.abs(a.dv||0)||a.code-b.code)};
+ const draw=()=>{const l=vis();$('#aall').style.display=AF.s==='pending'&&l.some(r=>!r.stale)?'':'none';$('#aall').textContent='✔ اعتماد كل الظاهر ('+l.filter(r=>!r.stale).length+')';delete $('#aall').dataset.arm;
+  $('#atbl').innerHTML='<tr><th>رقم</th><th>الصنف</th><th>الجارد</th><th>كمية الجارد</th><th>المراجع</th><th style="background:#9c6500">الكمية الصحيحة</th><th>الفرق</th><th>قيمة الفرق</th><th>السبب</th><th>القرار</th></tr>'+
+  l.map(r=>`<tr data-c="${r.code}" data-n="${r.n}" style="background:${r.status==='ok'?'#f1fbf4':r.status==='no'?'#f6f6f6':r.stale?'#fff8e1':''}"><td class="c">${r.code}</td><td>${esc(r.name)} <small style="color:#777">(${esc(r.unit)})</small>${r.other?' <span class="flag">مراجعان مختلفان</span>':''}${r.stale?' <span class="flag">الجارد عدّل الكمية بعد المراجعة</span>':''}</td>
+   <td style="font-size:12px">${r.pn?`<span class="pill" style="background:${COLORS[r.pn-1]}">${r.pn}</span> ${esc(r.person)}`:'—'}</td><td class="c"><b>${r.cq==null?'—':fmt(r.cq)}</b></td>
+   <td style="font-size:12px">م${r.n}. ${esc(RVS[r.n-1].name||'')}</td><td class="c" style="font-weight:bold;background:#fffbea;font-size:15px">${fmt(r.nq)}</td>
+   <td class="c" style="font-weight:bold;color:${r.d>0?'#127a3a':r.d<0?'#c00000':'#888'}">${r.d==null?'':(r.d>0?'+':'')+fmt(r.d)}</td><td class="c">${r.dv==null?'—':(r.dv>0?'+':'')+money(r.dv)}</td>
+   <td style="font-size:12px">${esc(r.note)}</td>
+   <td class="c" style="white-space:nowrap">${r.status==='pending'?`<button class="btn aok" style="background:#127a3a;padding:6px 10px">✔ اعتماد</button> <button class="btn ano" style="background:#c00000;padding:6px 10px">✖ رفض</button>`:
+     `<b style="color:${r.status==='ok'?'#127a3a':'#666'}">${r.status==='ok'?'✔ معتمد':'✖ مرفوض'}</b> <button class="btn o aundo" style="padding:4px 8px;font-size:12px">تراجع</button>`}</td></tr>`).join('')+(l.length?'':'<tr><td colspan="10" class="c" style="padding:18px;color:#666">لا توجد تصحيحات في هذا الفلتر</td></tr>');
+  const find=tr=>rows.find(r=>r.code==tr.dataset.c&&r.n==tr.dataset.n);
+  const decide=async(r,d)=>{try{await saveAppr(A=>{A.items[r.code]={d,q:r.nq,r:r.n,cq:r.cq,t:new Date().toISOString()}});r.status=d;r.a=APPR.items[r.code];
+    rows.forEach(o=>{if(o.code===r.code&&o!==r&&o.status!=='pending')o.status='pending'});toast(d==='ok'?'تم الاعتماد':'تم الرفض');draw()}catch(e){setSync('err','لم يُحفظ');toast('تعذّر الحفظ: '+e.message)}};
+  document.querySelectorAll('#atbl .aok').forEach(b=>b.onclick=()=>decide(find(b.closest('tr')),'ok'));
+  document.querySelectorAll('#atbl .ano').forEach(b=>b.onclick=()=>decide(find(b.closest('tr')),'no'));
+  document.querySelectorAll('#atbl .aundo').forEach(b=>b.onclick=async()=>{const r=find(b.closest('tr'));try{await saveAppr(A=>{delete A.items[r.code]});r.status='pending';toast('تم التراجع');draw()}catch(e){toast('تعذّر الحفظ')}});};
+ draw();
+ $('#as').onchange=()=>{AF.s=$('#as').value;draw()};$('#ar').onchange=()=>{AF.r=$('#ar').value;draw()};
+ let t;$('#aq').oninput=()=>{clearTimeout(t);t=setTimeout(()=>{AF.q=$('#aq').value;draw()},200)};
+ $('#aref').onclick=()=>renderApprove();
+ $('#aall').onclick=async()=>{const b=$('#aall'),l=vis().filter(r=>!r.stale&&r.status==='pending');
+  // if two reviewers disagree on an item, skip it in bulk approval
+  const seen={},ok=l.filter(r=>!r.other);
+  if(!b.dataset.arm){b.dataset.arm=1;b.textContent=`اضغط مرة ثانية لتأكيد اعتماد ${ok.length} تصحيح`;setTimeout(()=>{if(b.dataset.arm){delete b.dataset.arm;draw()}},5000);return}
+  try{await saveAppr(A=>{const now=new Date().toISOString();ok.forEach(r=>{A.items[r.code]={d:'ok',q:r.nq,r:r.n,cq:r.cq,t:now}})});ok.forEach(r=>r.status='ok');toast('تم اعتماد '+ok.length+' تصحيح'+(l.length>ok.length?' — المختلف عليها تُعتمد يدوياً':''));draw()}catch(e){toast('تعذّر الحفظ: '+e.message)}};
+}
 
 function dlCsv(rows,name){const csv='\ufeff'+rows.map(r=>r.map(v=>{const num=typeof v==='number';v=String(v??'');if(!num&&/^[=+\-@\t\r]/.test(v))v="'"+v;return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=name;a.click();toast('تم التصدير')}
