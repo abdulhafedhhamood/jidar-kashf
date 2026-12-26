@@ -251,10 +251,10 @@ async function renderTrack(cached){
  let h=`<div class="card"><h2>تقدّم الجرد</h2><table><tr><th>#</th><th>الشخص</th><th>أصنافه</th><th>تم جرده</th><th>النسبة</th><th>فيها فرق</th><th>آخر إدخال</th></tr>`;
  const rows=[];
  CONFIG.persons.forEach((p,i)=>{const n=i+1,its=ALL[n].items||{};let tot=0;p.cats.forEach(c=>tot+=cc[c]||0);
-  let done=0,dif=0,last='';for(const code in its){const e=its[code];if(e.q===''||e.q==null)continue;const it=byCode[code];if(!it)continue;done++;const d=+e.q-it[5];if(Math.abs(d)>1e-9)dif++;if((e.t||'')>last)last=e.t;
+  let done=0,dif=0,last='',outside=0;for(const code in its){const e=its[code];if(e.q===''||e.q==null)continue;const it=byCode[code];if(!it)continue;if(!p.cats.includes(it[0])){outside++;continue}done++;const d=+e.q-it[5];if(Math.abs(d)>1e-9)dif++;if((e.t||'')>last)last=e.t;
    rows.push({n,person:p.name||('الشخص '+n),it,e,d})}
   const pct=tot?Math.round(done*100/tot):0;
-  h+=`<tr><td class="c"><span class="pill" style="background:${COLORS[i]}">${n}</span></td><td>${esc(p.name||'—')}${ALL[n].err?' <span class="neg">(تعذّر التحميل)</span>':''}</td><td class="c">${tot}</td><td class="c">${done}</td><td><div class="prog" style="height:10px;border-radius:5px"><div style="width:${pct}%"></div></div><small>${pct}%</small></td><td class="c neg">${dif}</td><td class="c" style="font-size:12px">${last?new Date(last).toLocaleString('en-GB'):'—'}</td></tr>`});
+  h+=`<tr><td class="c"><span class="pill" style="background:${COLORS[i]}">${n}</span></td><td>${esc(p.name||'—')}${ALL[n].err?' <span class="neg">(تعذّر التحميل)</span>':''}</td><td class="c">${tot}</td><td class="c">${done}${outside?`<div style="font-size:11px;color:#9c6500" title="أصناف جردها وهي الآن في تصنيف شخص ثاني — ما تنحسب له">+${outside} خارج أقسامه</div>`:''}</td><td><div class="prog" style="height:10px;border-radius:5px"><div style="width:${pct}%"></div></div><small>${pct}%</small></td><td class="c neg">${dif}</td><td class="c" style="font-size:12px">${last?new Date(last).toLocaleString('en-GB'):'—'}</td></tr>`});
  h+=`</table><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn o" id="reload">↻ تحديث</button><button class="btn g" id="expAll">⬇ تصدير كل الجرد (Excel)</button></div></div>
  <div class="card"><h2>الأصناف المجرودة (<span id="tcount">${rows.length}</span>)</h2>
  <div class="tfilters" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
