@@ -510,12 +510,12 @@ async function rvSave(keep){
  rvSaving=true;setSync('wait','جاري الحفظ…');const me=reviewers()[RV-1];
  const payload=()=>({reviewer:RV,name:me.name||'',items:MYREV.items,updated:new Date().toISOString()});
  const msg='مراجعة '+(me.name||'المراجع '+RV);
- try{MYREV_SHA=await ghPut(`reviews/r${RV}.json`,payload(),MYREV_SHA,msg,keep);rvDirty=false;setSync('ok','محفوظ ✓')}
- catch(e){
-  if(e.conflict){try{const r=await ghGet(`reviews/r${RV}.json`);if(r.data)for(const[c,o]of Object.entries(r.data.items||{})){const m=MYREV.items[c];if(!m||(o.t||'')>(m.t||''))MYREV.items[c]=o}MYREV_SHA=r.sha;MYREV_SHA=await ghPut(`reviews/r${RV}.json`,payload(),MYREV_SHA,msg,keep);rvDirty=false;setSync('ok','محفوظ ✓')}catch(e2){setSync('err','لم يُحفظ — يعاد المحاولة');if(!keep)rvSchedule(30000)}}
+ try{rvDirty=false;MYREV_SHA=await ghPut(`reviews/r${RV}.json`,payload(),MYREV_SHA,msg,keep);setSync('ok','محفوظ ✓')}
+ catch(e){rvDirty=true;
+  if(e.conflict){try{const r=await ghGet(`reviews/r${RV}.json`);if(r.data)for(const[c,o]of Object.entries(r.data.items||{})){const m=MYREV.items[c];if(!m||(o.t||'')>(m.t||''))MYREV.items[c]=o}MYREV_SHA=r.sha;rvDirty=false;MYREV_SHA=await ghPut(`reviews/r${RV}.json`,payload(),MYREV_SHA,msg,keep);setSync('ok','محفوظ ✓')}catch(e2){rvDirty=true;setSync('err','لم يُحفظ — يعاد المحاولة');if(!keep)rvSchedule(30000)}}
   else if(e.rate){setSync('err','GitHub مشغول — يُحفظ بعد دقيقتين');rvSchedule(120000)}
   else{setSync('err',e.auth?'المفتاح غير صالح — كلّم المدير':'غير متصل — محفوظ في الجهاز مؤقتاً');if(!keep)rvSchedule(30000)}}
- rvSaving=false;rvCache();
+ rvSaving=false;rvCache();if(rvDirty&&!keep&&$('#sync').classList.contains('ok'))rvSchedule();
 }
 function rvList(){
  const me=reviewers()[RV-1],cm=rawCountedMap(),byCode={};D.items.forEach(x=>byCode[x[2]]=x);
@@ -664,6 +664,7 @@ async function pull(){
  setSync('wait','جاري التحميل…');
  let local=null;try{local=JSON.parse(localStorage.getItem(LKEY())||'null')}catch(e){}
  try{const r=await ghGet(`counts/p${P}.json`);COUNTS=r.data||{items:{}};CSHA=r.sha;
+  if(local&&!local.pending&&r.data&&r.data.updated){const L={};for(const c in local.items||{})if((local.items[c].t||'')>r.data.updated)L[c]=local.items[c];if(Object.keys(L).length)local={items:L,pending:true}}
   if(local&&local.pending){mergeInto(COUNTS,local);dirty=true;scheduleSave(300)}else setSync('ok','محفوظ في GitHub ✓')}
  catch(e){if(local){COUNTS=local;dirty=!!local.pending}setSync('err','غير متصل — يُحفظ في الجهاز مؤقتاً')}
  COUNTS.items=COUNTS.items||{};
@@ -679,18 +680,18 @@ async function doSave(keep){
  const me=CONFIG.persons[P-1];
  const payload=()=>({person:P,name:me.name||'',items:COUNTS.items,updated:new Date().toISOString()});
  const msg=`جرد ${me.name||'الشخص '+P}`;
- const fail=e=>{
+ const fail=e=>{dirty=true;
   if(e.auth){setSync('err','المفتاح غير صالح — كلّم المدير');toast('تعذّر الحفظ: المفتاح غير صالح أو منتهي. الإدخالات محفوظة في جهازك.')}
   else if(e.rate){setSync('err','GitHub مشغول — يُحفظ بعد دقيقتين');scheduleSave(120000)}
   else{setSync('err','غير متصل — محفوظ في الجهاز مؤقتاً');scheduleSave(30000)}};
- try{CSHA=await ghPut(`counts/p${P}.json`,payload(),CSHA,msg,keep);dirty=false;lastSaveAt=Date.now();setSync('ok','محفوظ في GitHub ✓')}
- catch(e){
+ try{dirty=false;CSHA=await ghPut(`counts/p${P}.json`,payload(),CSHA,msg,keep);lastSaveAt=Date.now();setSync('ok','محفوظ في GitHub ✓')}
+ catch(e){dirty=true;
   if(e.conflict){try{const r=await ghGet(`counts/p${P}.json`);if(r.data){for(const[c,o]of Object.entries(r.data.items||{})){const m=COUNTS.items[c];if(!m||(o.t||'')>(m.t||''))COUNTS.items[c]=o}}CSHA=r.sha;
-    CSHA=await ghPut(`counts/p${P}.json`,payload(),CSHA,msg,keep);dirty=false;lastSaveAt=Date.now();setSync('ok','محفوظ في GitHub ✓')}catch(e2){fail(e2)}}
+    dirty=false;CSHA=await ghPut(`counts/p${P}.json`,payload(),CSHA,msg,keep);lastSaveAt=Date.now();setSync('ok','محفوظ في GitHub ✓')}catch(e2){fail(e2)}}
   else fail(e);
  }
  saving=false;cacheLocal();
- if(dirty&&!saveT&&!keep)scheduleSave();
+ if(dirty&&!saveT)scheduleSave();if(dirty&&$('#sync').classList.contains('ok'))setSync('wait','فيه إدخال جديد — يُرفع بعد قليل');
 }
 function render(){
  const q=norm($('#q').value.trim()),f=$('#filter').value,terms=q.split(/\s+/).filter(Boolean);
