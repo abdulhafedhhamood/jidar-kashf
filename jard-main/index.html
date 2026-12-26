@@ -247,14 +247,15 @@ async function renderTrack(cached){
  if(cached!==true){$('#adminView').innerHTML='<div class="empty">جاري تحميل الجرد من GitHub…</div>';setSync('wait','جاري التحميل…');
  await loadAll();setSync('ok','محدّث ✓');}
  const byCode={};D.items.forEach(x=>byCode[x[2]]=x);
- const cc=catCount();const TCM=rawCountedMap();
+ const cc=catCount();
  let h=`<div class="card"><h2>تقدّم الجرد</h2><table><tr><th>#</th><th>الشخص</th><th>أصنافه</th><th>تم جرده</th><th>النسبة</th><th>فيها فرق</th><th>آخر إدخال</th></tr>`;
  const rows=[];
+ const cm=rawCountedMap();for(const c in cm){const it=byCode[c];if(it)rows.push({n:cm[c].n,person:cm[c].person,it,e:{q:cm[c].q,t:cm[c].t,n:cm[c].note},d:+cm[c].q-it[5]})}
  CONFIG.persons.forEach((p,i)=>{const n=i+1,its=ALL[n].items||{};let tot=0;p.cats.forEach(c=>tot+=cc[c]||0);
-  let done=0,dif=0,last='',outside=0;for(const code in TCM){const e=TCM[code];const it=byCode[code];if(!it||!p.cats.includes(it[0]))continue;done++;const d=+e.q-it[5];if(Math.abs(d)>1e-9)dif++;if((e.t||'')>last)last=e.t;
-   const cn=e.n;rows.push({n:cn,person:(CONFIG.persons[cn-1]||{}).name||('الشخص '+cn),it,e:{...e,n:((ALL[cn]||{}).items||{})[code]?.n||''},d,inh:cn!==n,owner:p.name||('الشخص '+n)})}
+  let done=0,dif=0,last='',inh=0,outside=0;rows.forEach(r=>{if(p.cats.includes(r.it[0])){done++;if(r.n!==n)inh++;if(Math.abs(r.d)>1e-9)dif++}else if(r.n===n)outside++});
+  for(const c in its)if(hasQ(its[c])&&(its[c].t||'')>last)last=its[c].t;
   const pct=tot?Math.round(done*100/tot):0;
-  h+=`<tr><td class="c"><span class="pill" style="background:${COLORS[i]}">${n}</span></td><td>${esc(p.name||'—')}${ALL[n].err?' <span class="neg">(تعذّر التحميل)</span>':''}</td><td class="c">${tot}</td><td class="c">${done}${outside?`<div style="font-size:11px;color:#9c6500" title="أصناف جردها وهي الآن في تصنيف شخص ثاني — ما تنحسب له">+${outside} خارج أقسامه</div>`:''}</td><td><div class="prog" style="height:10px;border-radius:5px"><div style="width:${pct}%"></div></div><small>${pct}%</small></td><td class="c neg">${dif}</td><td class="c" style="font-size:12px">${last?new Date(last).toLocaleString('en-GB'):'—'}</td></tr>`});
+  h+=`<tr><td class="c"><span class="pill" style="background:${COLORS[i]}">${n}</span></td><td>${esc(p.name||'—')}${ALL[n].err?' <span class="neg">(تعذّر التحميل)</span>':''}</td><td class="c">${tot}</td><td class="c">${done}${inh?`<div style="font-size:11px;color:#127a3a" title="انجردت قبل ما تنتقل له، وباقية مجرودة">منها ${inh} جردها غيره</div>`:''}${outside?`<div style="font-size:11px;color:#9c6500" title="أصناف جردها وانتقلت لشخص ثاني، وتنحسب مجرودة عند الشخص الحالي">+${outside} انتقلت لغيره</div>`:''}</td><td><div class="prog" style="height:10px;border-radius:5px"><div style="width:${pct}%"></div></div><small>${pct}%</small></td><td class="c neg">${dif}</td><td class="c" style="font-size:12px">${last?new Date(last).toLocaleString('en-GB'):'—'}</td></tr>`});
  h+=`</table><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn o" id="reload">↻ تحديث</button><button class="btn g" id="expAll">⬇ تصدير كل الجرد (Excel)</button></div></div>
  <div class="card"><h2>الأصناف المجرودة (<span id="tcount">${rows.length}</span>)</h2>
  <div class="tfilters" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
@@ -292,7 +293,8 @@ async function renderTrack(cached){
  $('#tclear').onclick=()=>{TF.q='';TF.p='';TF.c='';TF.d='';TF.sort='';TF.dir=1;renderTrackFromCache()};
  draw();$('#reload').onclick=renderTrack;
  $('#expAll').onclick=()=>{const out=[['الشخص','التصنيف','المجموعة','رقم الصنف','اسم الصنف','الوحدة','الكمية بالنظام','الكمية الفعلية','الفرق','ملاحظات','وقت الإدخال']];
-  CONFIG.persons.forEach((p,i)=>{const its=ALL[i+1].items||{};D.items.filter(x=>p.cats.includes(x[0])).forEach(x=>{const e=its[x[2]]||{},c=e.q!==''&&e.q!=null;out.push([p.name||('الشخص '+(i+1)),D.cats[x[0]],x[1],x[2],x[3],x[4],x[5],c?+e.q:'',c?(+e.q-x[5]):'',e.n||'',e.t?new Date(e.t).toLocaleString('en-GB'):''])})});
+  const xm=rawCountedMap();CONFIG.persons.map((p,i)=>[p.name||('الشخص '+(i+1)),x=>personOfCat(x[0])===i]).concat([['غير موزّع',x=>personOfCat(x[0])<0]]).forEach(([nm,f])=>D.items.filter(f).forEach(x=>{const e=xm[x[2]];
+   out.push([e?e.person:nm,D.cats[x[0]],x[1],x[2],x[3],x[4],x[5],e?+e.q:'',e?(+e.q-x[5]):'',e?e.note:'',e&&e.t?new Date(e.t).toLocaleString('en-GB'):''])}));
   dlCsv(out,'جرد_المخزن_الرئيسي_'+new Date().toISOString().slice(0,10)+'.csv')};
 }
 
@@ -327,8 +329,14 @@ function buildXlsx(aoa,sheet,widths,boldRows){
   ['xl/worksheets/sheet1.xml',sh]])}
 function saveXlsx(aoa,name,sheet,widths,boldRows){const b=buildXlsx(aoa,sheet,widths,boldRows),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('تم التصدير')}
 async function ensureCounts(){if(!Object.keys(ALL).length){setSync('wait','جاري التحميل…');await loadAll();setSync('ok','محدّث ✓')}}
-let CAT_OF=null;function catOf(c){if(!CAT_OF){CAT_OF={};D.items.forEach(x=>CAT_OF[x[2]]=x[0])}return CAT_OF[c]}
-function rawCountedMap(){const m={};CONFIG.persons.forEach((p,i)=>{const its=(ALL[i+1]||{}).items||{};for(const c in its){const e=its[c];if(e.q===''||e.q==null)continue;if(!m[c]||(e.t||'')>(m[c].t||''))m[c]={...e,n:i+1,person:p.name||('الشخص '+(i+1))}}});return m}
+// A count belongs to the item, not to the person: when an item or its category moves to someone else it stays counted
+// with the last quantity, until the person who has it now enters another quantity (theirs always wins).
+let OWN=null,OWN_D=null,OWN_C='';
+function ownerOf(){const k=JSON.stringify(CONFIG.persons.map(p=>p.cats));if(!OWN||OWN_D!==D||OWN_C!==k){const cat={};CONFIG.persons.forEach((p,i)=>p.cats.forEach(x=>{if(cat[x]==null)cat[x]=i+1}));OWN={};D.items.forEach(x=>OWN[x[2]]=cat[x[0]]||0);OWN_D=D;OWN_C=k}return OWN}
+const hasQ=e=>!!e&&e.q!==''&&e.q!=null;
+function rawCountedMap(){const m={},own=ownerOf();CONFIG.persons.forEach((p,i)=>{const its=(ALL[i+1]||{}).items||{};for(const c in its){const e=its[c];if(own[c]!==i+1&&hasQ(e)&&(!m[c]||(e.t||'')>(m[c].t||'')))m[c]={...e,note:e.n||'',n:i+1,person:p.name||('الشخص '+(i+1))}}});
+ for(const c in own){const n=own[c],e=n?((ALL[n]||{}).items||{})[c]:null;if(hasQ(e))m[c]={...e,note:e.n||'',n,person:CONFIG.persons[n-1].name||('الشخص '+n)};else if(e&&e.del)delete m[c]}
+ return m}
 function countedMap(){const m=rawCountedMap();const A=(APPR&&APPR.items)||{};for(const c in m){const a=A[c];if(a&&a.d==='ok'&&(a.t||'')>(m[c].t||'')){m[c]={...m[c],q0:m[c].q,q:String(a.q),fixed:true,fixT:a.t}}}return m}
 const today=()=>new Date().toISOString().slice(0,10);
 
@@ -511,16 +519,16 @@ async function rvSave(keep){
  rvSaving=true;setSync('wait','جاري الحفظ…');const me=reviewers()[RV-1];
  const payload=()=>({reviewer:RV,name:me.name||'',items:MYREV.items,updated:new Date().toISOString()});
  const msg='مراجعة '+(me.name||'المراجع '+RV);
- try{MYREV_SHA=await ghPut(`reviews/r${RV}.json`,payload(),MYREV_SHA,msg,keep);rvDirty=false;setSync('ok','محفوظ ✓')}
- catch(e){
-  if(e.conflict){try{const r=await ghGet(`reviews/r${RV}.json`);if(r.data)for(const[c,o]of Object.entries(r.data.items||{})){const m=MYREV.items[c];if(!m||(o.t||'')>(m.t||''))MYREV.items[c]=o}MYREV_SHA=r.sha;MYREV_SHA=await ghPut(`reviews/r${RV}.json`,payload(),MYREV_SHA,msg,keep);rvDirty=false;setSync('ok','محفوظ ✓')}catch(e2){setSync('err','لم يُحفظ — يعاد المحاولة');if(!keep)rvSchedule(30000)}}
+ try{rvDirty=false;MYREV_SHA=await ghPut(`reviews/r${RV}.json`,payload(),MYREV_SHA,msg,keep);setSync('ok','محفوظ ✓')}
+ catch(e){rvDirty=true;
+  if(e.conflict){try{const r=await ghGet(`reviews/r${RV}.json`);if(r.data)for(const[c,o]of Object.entries(r.data.items||{})){const m=MYREV.items[c];if(!m||(o.t||'')>(m.t||''))MYREV.items[c]=o}MYREV_SHA=r.sha;rvDirty=false;MYREV_SHA=await ghPut(`reviews/r${RV}.json`,payload(),MYREV_SHA,msg,keep);setSync('ok','محفوظ ✓')}catch(e2){rvDirty=true;setSync('err','لم يُحفظ — يعاد المحاولة');if(!keep)rvSchedule(30000)}}
   else if(e.rate){setSync('err','GitHub مشغول — يُحفظ بعد دقيقتين');rvSchedule(120000)}
   else{setSync('err',e.auth?'المفتاح غير صالح — كلّم المدير':'غير متصل — محفوظ في الجهاز مؤقتاً');if(!keep)rvSchedule(30000)}}
- rvSaving=false;rvCache();
+ rvSaving=false;rvCache();if(rvDirty&&!keep&&$('#sync').classList.contains('ok'))rvSchedule();
 }
 function rvList(){
  const me=reviewers()[RV-1],cm=rawCountedMap(),byCode={};D.items.forEach(x=>byCode[x[2]]=x);
- return Object.keys(cm).filter(c=>byCode[c]&&me.persons.includes(cm[c].n)).map(c=>{const it=byCode[c],e=cm[c],r=MYREV.items[c]||null;
+ return Object.keys(cm).filter(c=>byCode[c]&&(me.persons.includes(cm[c].n)||me.persons.includes(ownerOf()[c]))).map(c=>{const it=byCode[c],e=cm[c],r=MYREV.items[c]||null;
   const stale=r&&(e.t||'')>(r.t||'');return {code:+c,cat:it[0],name:it[3],unit:it[4],q:+e.q,note:(((ALL[e.n]||{}).items||{})[c]||{}).n||'',t:e.t||'',pn:e.n,person:e.person,r,stale,k:norm(c+' '+it[3]),appr:(APPR.items||{})[c],_open:!!OPEN[c]}});
 }
 function rvRender(keepScroll){
@@ -652,12 +660,12 @@ async function renderRemain(){
  const rv={};[1,2,3].forEach(n=>{const its=(REVS[n]||{}).items||{};for(const c in its){const r=its[c];if(!rv[c]||(r.t||'')>(rv[c].t||''))rv[c]={...r,n}}});
  const L=D.items.map(x=>{const c=String(x[2]),e=cm[c],r=rv[c];const pi=personOfCat(x[0]);
   const st=!e?'todo':(!r||(e.t||'')>(r.t||''))?'norev':'rev';
-  return {x,code:c,e,r,st,pi,pn:pi+1}});
+  return {x,code:c,e,r,st,pi,pn:pi>=0?pi+1:(e?e.n:0)}});
  const cnt={todo:0,norev:0,rev:0};L.forEach(o=>cnt[o.st]++);
  const tot=L.length,pct=v=>tot?Math.round(v*100/tot):0;
  // per person
  const per=CONFIG.persons.map((p,i)=>({name:p.name||('الشخص '+(i+1)),n:i+1,all:0,todo:0,norev:0,rev:0}));
- L.forEach(o=>{const k=o.pi;if(k>=0&&per[k]){per[k].all++;per[k][o.st]++}});
+ L.forEach(o=>{const k=o.pn-1;if(k>=0&&per[k]){per[k].all++;per[k][o.st]++}});
  const unassigned=L.filter(o=>o.st==='todo'&&o.pi<0).length;
  const bar=(a,b,c)=>{const t=a+b+c||1;return `<div style="display:flex;height:12px;border-radius:6px;overflow:hidden;background:#eee;min-width:120px"><div style="width:${c*100/t}%;background:#127a3a"></div><div style="width:${b*100/t}%;background:#e8b923"></div><div style="width:${a*100/t}%;background:#e0e0e0"></div></div>`};
  let h=`<div class="card"><h2>المتبقي من الجرد والمراجعة — ${esc(D.date)}</h2>
@@ -698,10 +706,15 @@ function dlCsv(rows,name){const csv='\ufeff'+rows.map(r=>r.map(v=>{const num=typ
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=name;a.click();toast('تم التصدير')}
 
 // ---------- WORKER ----------
-let MINE=[],MYCATS=[],COUNTS={items:{}},CSHA=null,dirty=false,saving=false,saveT=null,OTHERS={};
+let MINE=[],MYCATS=[],COUNTS={items:{}},CSHA=null,dirty=false,saving=false,saveT=null;
 const LKEY=()=>'jm_cache_p'+P;
-function eff(code){const o=COUNTS.items[code],x=OTHERS[code];if(x&&(!o||(x.t||'')>(o.t||'')))return {...x,inh:true};return o||{}}
-const counted=it=>{const s=eff(it.code);return s.q!==''&&s.q!=null};
+// OTH: quantities entered by the people who had these items before (latest one per item)
+let OTH={};
+const eff=c=>{const s=COUNTS.items[c];return hasQ(s)?s:(s&&s.del)?null:(OTH[c]||null)};
+const counted=it=>!!eff(it.code);
+async function loadOthers(){const o={},mine=new Set(D.items.filter(x=>CONFIG.persons[P-1].cats.includes(x[0])).map(x=>String(x[2])));
+ try{await Promise.all(CONFIG.persons.map(async(p,i)=>{if(i+1===P)return;const its=((await ghGet(`counts/p${i+1}.json`)).data||{}).items||{};for(const c in its){const e=its[c];if(mine.has(c)&&hasQ(e)&&(!o[c]||(e.t||'')>(o[c].t||'')))o[c]={q:e.q,n:e.n||'',t:e.t,by:p.name||('الشخص '+(i+1))}}}));OTH=o}
+ catch(e){toast('تعذّر تحميل جرد الأشخاص السابقين — اضغط تحديث')}}
 async function workerInit(){
  const me=CONFIG.persons[P-1];if(!me){$('#sub').textContent='رابط غير صحيح';return}
  MYCATS=me.cats.slice().sort((a,b)=>a-b);
@@ -716,14 +729,13 @@ async function workerInit(){
 }
 function mergeInto(base,other){for(const c in other.items){const o=other.items[c],b=base.items[c];if(!b||(o.t||'')>(b.t||''))base.items[c]=o}return base}
 async function pull(){
- setSync('wait','جاري التحميل…');
+ setSync('wait','جاري التحميل…');await loadOthers();
  let local=null;try{local=JSON.parse(localStorage.getItem(LKEY())||'null')}catch(e){}
  try{const r=await ghGet(`counts/p${P}.json`);COUNTS=r.data||{items:{}};CSHA=r.sha;
+  if(local&&!local.pending&&r.data&&r.data.updated){const L={};for(const c in local.items||{})if((local.items[c].t||'')>r.data.updated)L[c]=local.items[c];if(Object.keys(L).length)local={items:L,pending:true}}
   if(local&&local.pending){mergeInto(COUNTS,local);dirty=true;scheduleSave(300)}else setSync('ok','محفوظ في GitHub ✓')}
  catch(e){if(local){COUNTS=local;dirty=!!local.pending}setSync('err','غير متصل — يُحفظ في الجهاز مؤقتاً')}
  COUNTS.items=COUNTS.items||{};
- OTHERS={};try{await Promise.all(CONFIG.persons.map((p,i)=>i+1).filter(n=>n!==P).map(async n=>{const r=await ghGet(`counts/p${n}.json`);const its=(r.data&&r.data.items)||{};const nm=CONFIG.persons[n-1].name||('الشخص '+n);
-  for(const c in its){const e=its[c];if(e.q===''||e.q==null)continue;if(!OTHERS[c]||(e.t||'')>(OTHERS[c].t||''))OTHERS[c]={q:e.q,n:e.n||'',t:e.t,by:nm}}}))}catch(e){}
 }
 function cacheLocal(){try{localStorage.setItem(LKEY(),JSON.stringify({items:COUNTS.items,pending:dirty}))}catch(e){}}
 const SAVE_GAP=45000; let lastSaveAt=0;
@@ -736,18 +748,18 @@ async function doSave(keep){
  const me=CONFIG.persons[P-1];
  const payload=()=>({person:P,name:me.name||'',items:COUNTS.items,updated:new Date().toISOString()});
  const msg=`جرد ${me.name||'الشخص '+P}`;
- const fail=e=>{
+ const fail=e=>{dirty=true;
   if(e.auth){setSync('err','المفتاح غير صالح — كلّم المدير');toast('تعذّر الحفظ: المفتاح غير صالح أو منتهي. الإدخالات محفوظة في جهازك.')}
   else if(e.rate){setSync('err','GitHub مشغول — يُحفظ بعد دقيقتين');scheduleSave(120000)}
   else{setSync('err','غير متصل — محفوظ في الجهاز مؤقتاً');scheduleSave(30000)}};
- try{CSHA=await ghPut(`counts/p${P}.json`,payload(),CSHA,msg,keep);dirty=false;lastSaveAt=Date.now();setSync('ok','محفوظ في GitHub ✓')}
- catch(e){
+ try{dirty=false;CSHA=await ghPut(`counts/p${P}.json`,payload(),CSHA,msg,keep);lastSaveAt=Date.now();setSync('ok','محفوظ في GitHub ✓')}
+ catch(e){dirty=true;
   if(e.conflict){try{const r=await ghGet(`counts/p${P}.json`);if(r.data){for(const[c,o]of Object.entries(r.data.items||{})){const m=COUNTS.items[c];if(!m||(o.t||'')>(m.t||''))COUNTS.items[c]=o}}CSHA=r.sha;
-    CSHA=await ghPut(`counts/p${P}.json`,payload(),CSHA,msg,keep);dirty=false;lastSaveAt=Date.now();setSync('ok','محفوظ في GitHub ✓')}catch(e2){fail(e2)}}
+    dirty=false;CSHA=await ghPut(`counts/p${P}.json`,payload(),CSHA,msg,keep);lastSaveAt=Date.now();setSync('ok','محفوظ في GitHub ✓')}catch(e2){fail(e2)}}
   else fail(e);
  }
  saving=false;cacheLocal();
- if(dirty&&!saveT&&!keep)scheduleSave();
+ if(dirty&&!saveT)scheduleSave();if(dirty&&$('#sync').classList.contains('ok'))setSync('wait','فيه إدخال جديد — يُرفع بعد قليل');
 }
 function render(){
  const q=norm($('#q').value.trim()),f=$('#filter').value,terms=q.split(/\s+/).filter(Boolean);
@@ -767,13 +779,13 @@ function render(){
  list.forEach(it=>{
   if(it.cat!==pc){h+=`<div class="cat" id="cat${it.cat}">${esc(D.cats[it.cat])}</div>`;pc=it.cat;pg=null}
   if(it.grp!==pg){h+=`<div class="grp">${esc(it.grp)} <span>(${gc[it.cat+'|'+it.grp]})</span></div>`;pg=it.grp}
-  const s=eff(it.code),c=counted(it),d=c?(+s.q-it.sys):null;
+  const own=COUNTS.items[it.code]||{},s=eff(it.code)||own,c=counted(it),d=c?(+s.q-it.sys):null;
   h+=`<div class="item ${c?'counted':''}" data-code="${it.code}">
-   <div class="nm"><span class="code">${it.code}</span> — <span class="name">${esc(it.name)}</span> <span class="unit">(${esc(it.unit)})</span>${c&&s.t?`<span class="when">✓ ${new Date(s.t).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}${s.inh?' — جرد سابق: '+esc(s.by):''}</span>`:''}</div>
+   <div class="nm"><span class="code">${it.code}</span> — <span class="name">${esc(it.name)}</span> <span class="unit">(${esc(it.unit)})</span>${c&&s.t?`<span class="when">✓ ${s.by?'جرده '+esc(s.by)+' ':''}${new Date(s.t).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</span>`:''}</div>
    <div class="sys ${it.sys<0?'neg':''}"><small>بالنظام</small>${fmt(it.sys)}</div>
    <div class="qc"><input class="q" type="text" inputmode="decimal" autocomplete="off" placeholder="الفعلي" value="${c?esc(s.q):''}"></div>
    <div class="diff ${d==null?'':Math.abs(d)<1e-9?'z':d>0?'p':'m'}">${d==null?'':(d>0?'+':'')+fmt(d)}</div>
-   <div class="note"><input class="n" placeholder="ملاحظة (تالف، مكان مختلف…)" value="${esc(s.n||'')}"></div></div>`});
+   <div class="note"><input class="n" placeholder="ملاحظة (تالف، مكان مختلف…)" value="${esc(own.n||s.n||'')}"></div></div>`});
  $('#main').innerHTML=h||'<div class="empty">لا توجد أصناف مطابقة</div>';
 }
 function updStats(shown){const done=MINE.filter(counted),dif=done.filter(it=>Math.abs(+eff(it.code).q-it.sys)>1e-9);
@@ -781,18 +793,18 @@ function updStats(shown){const done=MINE.filter(counted),dif=done.filter(it=>Mat
  $('#stat').innerHTML=`<span>تم جرد <b>${done.length}</b> من <b>${MINE.length}</b></span><span>فيها فرق: <b class="neg">${dif.length}</b></span>`+(shown!=null?`<span>المعروض: <b>${shown}</b></span>`:'');
  const by={};MINE.forEach(it=>{(by[it.cat]=by[it.cat]||{t:0,d:0}).t++;if(counted(it))by[it.cat].d++});
  document.querySelectorAll('#nav a').forEach(a=>{const b=by[a.dataset.c];a.querySelector('.c').textContent=b.d+'/'+b.t;a.classList.toggle('done',b.d===b.t)})}
-$('#main').addEventListener('input',e=>{const row=e.target.closest('.item');if(!row)return;const code=row.dataset.code;const ev=eff(code);if(ev.inh)COUNTS.items[code]={q:ev.q,n:ev.n||''};const s=COUNTS.items[code]=COUNTS.items[code]||{};
+$('#main').addEventListener('input',e=>{const row=e.target.closest('.item');if(!row)return;const code=row.dataset.code,s=COUNTS.items[code]=COUNTS.items[code]||{};
  if(e.target.classList.contains('q')){const v=normNum(e.target.value);if(v!==e.target.value)e.target.value=v;
-  if(v!==''&&!/^-?\d+(\.\d+)?$/.test(v)){e.target.style.borderColor='#c00000';return}e.target.style.borderColor='';s.q=v;s.t=new Date().toISOString();const it=MINE.find(x=>String(x.code)===code),c=s.q!=='',d=c?(+s.q-it.sys):null;
+  if(v!==''&&!/^-?\d+(\.\d+)?$/.test(v)){e.target.style.borderColor='#c00000';return}e.target.style.borderColor='';s.q=v;s.t=new Date().toISOString();if(OTH[code]){if(v==='')s.del=1;else delete s.del;if(s.n==null)s.n=OTH[code].n;const w=row.querySelector('.when');if(w)w.remove()}const it=MINE.find(x=>String(x.code)===code),c=s.q!=='',d=c?(+s.q-it.sys):null;
   row.classList.toggle('counted',c);const de=row.querySelector('.diff');de.className='diff '+(d==null?'':Math.abs(d)<1e-9?'z':d>0?'p':'m');de.textContent=d==null?'':(d>0?'+':'')+fmt(d)}
- if(e.target.classList.contains('n')){s.n=e.target.value;s.t=s.t||new Date().toISOString()}
- if((s.q===''||s.q==null)&&!s.n){COUNTS.items[code]={q:'',n:'',t:new Date().toISOString()}}
+ if(e.target.classList.contains('n')){if(!hasQ(s)&&!s.del&&OTH[code]){s.q=OTH[code].q;s.t=OTH[code].t}s.n=e.target.value;s.t=s.t||new Date().toISOString()}
+ if((s.q===''||s.q==null)&&!s.n){COUNTS.items[code]={q:'',n:'',t:new Date().toISOString(),...(OTH[code]?{del:1}:{})}}
  dirty=true;cacheLocal();setSync('wait','محفوظ في الجهاز — يُرفع لـ GitHub خلال دقيقة');scheduleSave();clearTimeout(window._st);window._st=setTimeout(()=>updStats(),400)});
 $('#main').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('q')){e.preventDefault();const all=[...document.querySelectorAll('input.q')],i=all.indexOf(e.target);if(all[i+1]){all[i+1].focus();all[i+1].select()}}});
 let tq;$('#q').addEventListener('input',()=>{clearTimeout(tq);tq=setTimeout(()=>{render();scrollTo(0,0)},200)});
 $('#filter').onchange=()=>{render();scrollTo(0,0)};
 $('#menuBtn').onclick=()=>$('#nav').classList.toggle('open');
-$('#refreshBtn').onclick=async()=>{if(dirty){await doSave()}const c=await ghGet('config.json').catch(()=>null);if(c&&c.data){CONFIG=c.data;CONFIG_SHA=c.sha}await workerReinit()};
+$('#refreshBtn').onclick=async()=>{if(dirty){await doSave()}try{const r=await fetch('data.json?v='+Date.now(),{cache:'no-store'});if(r.ok)D=await r.json()}catch(e){}const c=await ghGet('config.json').catch(()=>null);if(c&&c.data){CONFIG=c.data;CONFIG_SHA=c.sha}await workerReinit()};
 async function workerReinit(){const me=CONFIG.persons[P-1];MYCATS=me.cats.slice().sort((a,b)=>a-b);MINE=D.items.filter(x=>MYCATS.includes(x[0])).map(x=>({cat:x[0],grp:x[1],code:x[2],name:x[3],unit:x[4],sys:x[5],k:norm(x[2]+' '+x[3])}));await pull();render();toast('تم التحديث')}
 if(!ADMIN)$('#menuBtn').style.display='';else $('#menuBtn').remove();
 boot();
