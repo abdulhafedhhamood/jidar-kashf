@@ -92,7 +92,7 @@ td.c{text-align:center}
  <div class="top">
   <button class="btn o" id="menuBtn" style="background:#fff">☰ الأقسام</button>
   <h1 id="title">جرد المخزن الرئيسي — شركة جدار الساطع التجارية<small id="sub">جاري التحميل…</small></h1>
-  <div class="tabs" id="adminTabs" style="display:none"><button data-t="assign" class="on">التوزيع والروابط</button><button data-t="track">متابعة الجرد</button><button data-t="points">نقاط الجرد</button><button data-t="costs">التكاليف والفروقات</button><button data-t="approve">اعتماد المراجعة</button></div>
+  <div class="tabs" id="adminTabs" style="display:none"><button data-t="assign" class="on">التوزيع والروابط</button><button data-t="track">متابعة الجرد</button><button data-t="remain">المتبقي</button><button data-t="points">نقاط الجرد</button><button data-t="costs">التكاليف والفروقات</button><button data-t="approve">اعتماد المراجعة</button></div>
   <span class="sync" id="sync">…</span>
  </div>
  <div id="workerBar" style="display:none">
@@ -198,7 +198,7 @@ let LAST_LOAD=0;
 let APPR={items:{}},APPR_SHA=null,REVS={};
 async function loadAll(){LAST_LOAD=Date.now();ALL={};await Promise.all([1,2,3,4,5].map(async n=>{try{ALL[n]=(await ghGet(`counts/p${n}.json`)).data||{items:{}}}catch(e){ALL[n]={items:{},err:1}}}).concat([(async()=>{try{const r=await ghGet('reviews/approvals.json');APPR=r.data||{items:{}};APPR.items=APPR.items||{};APPR_SHA=r.sha}catch(e){}})()]))}
 async function loadReviews(){REVS={};await Promise.all([1,2,3].map(async n=>{try{REVS[n]=(await ghGet(`reviews/r${n}.json`)).data||{items:{}}}catch(e){REVS[n]={items:{},err:1}}}))}
-function renderAdmin(){if(ATAB==='assign')renderAssign();else if(ATAB==='points')renderPoints();else if(ATAB==='costs')renderCosts();else if(ATAB==='approve')renderApprove();else renderTrack()}
+function renderAdmin(){if(ATAB==='assign')renderAssign();else if(ATAB==='points')renderPoints();else if(ATAB==='costs')renderCosts();else if(ATAB==='approve')renderApprove();else if(ATAB==='remain')renderRemain();else renderTrack()}
 function renderAssign(){
  const cc=catCount(),tot=[0,0,0,0,0];D.cats.forEach((c,i)=>{const p=personOfCat(i);if(p>=0)tot[p]+=cc[i]||0});
  const un=D.cats.map((c,i)=>i).filter(i=>personOfCat(i)<0&&cc[i]);
@@ -510,12 +510,12 @@ async function rvSave(keep){
  rvSaving=true;setSync('wait','جاري الحفظ…');const me=reviewers()[RV-1];
  const payload=()=>({reviewer:RV,name:me.name||'',items:MYREV.items,updated:new Date().toISOString()});
  const msg='مراجعة '+(me.name||'المراجع '+RV);
- try{rvDirty=false;MYREV_SHA=await ghPut(`reviews/r${RV}.json`,payload(),MYREV_SHA,msg,keep);setSync('ok','محفوظ ✓')}
- catch(e){rvDirty=true;
-  if(e.conflict){try{const r=await ghGet(`reviews/r${RV}.json`);if(r.data)for(const[c,o]of Object.entries(r.data.items||{})){const m=MYREV.items[c];if(!m||(o.t||'')>(m.t||''))MYREV.items[c]=o}MYREV_SHA=r.sha;rvDirty=false;MYREV_SHA=await ghPut(`reviews/r${RV}.json`,payload(),MYREV_SHA,msg,keep);setSync('ok','محفوظ ✓')}catch(e2){rvDirty=true;setSync('err','لم يُحفظ — يعاد المحاولة');if(!keep)rvSchedule(30000)}}
+ try{MYREV_SHA=await ghPut(`reviews/r${RV}.json`,payload(),MYREV_SHA,msg,keep);rvDirty=false;setSync('ok','محفوظ ✓')}
+ catch(e){
+  if(e.conflict){try{const r=await ghGet(`reviews/r${RV}.json`);if(r.data)for(const[c,o]of Object.entries(r.data.items||{})){const m=MYREV.items[c];if(!m||(o.t||'')>(m.t||''))MYREV.items[c]=o}MYREV_SHA=r.sha;MYREV_SHA=await ghPut(`reviews/r${RV}.json`,payload(),MYREV_SHA,msg,keep);rvDirty=false;setSync('ok','محفوظ ✓')}catch(e2){setSync('err','لم يُحفظ — يعاد المحاولة');if(!keep)rvSchedule(30000)}}
   else if(e.rate){setSync('err','GitHub مشغول — يُحفظ بعد دقيقتين');rvSchedule(120000)}
   else{setSync('err',e.auth?'المفتاح غير صالح — كلّم المدير':'غير متصل — محفوظ في الجهاز مؤقتاً');if(!keep)rvSchedule(30000)}}
- rvSaving=false;rvCache();if(rvDirty&&!keep&&$('#sync').classList.contains('ok'))rvSchedule();
+ rvSaving=false;rvCache();
 }
 function rvList(){
  const me=reviewers()[RV-1],cm=rawCountedMap(),byCode={};D.items.forEach(x=>byCode[x[2]]=x);
@@ -640,6 +640,59 @@ async function renderApprove(silent){
   try{await saveAppr(A=>{const now=new Date().toISOString();ok.forEach(r=>{A.items[r.code]={d:'ok',q:r.nq,r:r.n,cq:r.cq,t:now}})});ok.forEach(r=>r.status='ok');toast('تم اعتماد '+ok.length+' تصحيح'+(l.length>ok.length?' — المختلف عليها تُعتمد يدوياً':''));draw()}catch(e){toast('تعذّر الحفظ: '+e.message)}};
 }
 
+
+// ================= المتبقي: لم يُجرد / لم يُراجع =================
+const MF={s:'todo',p:'',c:'',q:''};
+async function renderRemain(){
+ $('#adminView').innerHTML='<div class="empty">جاري التحميل…</div>';setSync('wait','جاري التحميل…');
+ try{await Promise.all([loadAll(),loadReviews()])}catch(e){}
+ setSync('ok','محدّث ✓');if(ATAB!=='remain')return;
+ const cm=rawCountedMap();
+ const rv={};[1,2,3].forEach(n=>{const its=(REVS[n]||{}).items||{};for(const c in its){const r=its[c];if(!rv[c]||(r.t||'')>(rv[c].t||''))rv[c]={...r,n}}});
+ const L=D.items.map(x=>{const c=String(x[2]),e=cm[c],r=rv[c];const pi=personOfCat(x[0]);
+  const st=!e?'todo':(!r||(e.t||'')>(r.t||''))?'norev':'rev';
+  return {x,code:c,e,r,st,pi,pn:e?e.n:pi+1}});
+ const cnt={todo:0,norev:0,rev:0};L.forEach(o=>cnt[o.st]++);
+ const tot=L.length,pct=v=>tot?Math.round(v*100/tot):0;
+ // per person
+ const per=CONFIG.persons.map((p,i)=>({name:p.name||('الشخص '+(i+1)),n:i+1,all:0,todo:0,norev:0,rev:0}));
+ L.forEach(o=>{const k=o.st==='todo'?o.pi:(o.pn-1);if(k>=0&&per[k]){per[k].all++;per[k][o.st]++}});
+ const unassigned=L.filter(o=>o.st==='todo'&&o.pi<0).length;
+ const bar=(a,b,c)=>{const t=a+b+c||1;return `<div style="display:flex;height:12px;border-radius:6px;overflow:hidden;background:#eee;min-width:120px"><div style="width:${c*100/t}%;background:#127a3a"></div><div style="width:${b*100/t}%;background:#e8b923"></div><div style="width:${a*100/t}%;background:#e0e0e0"></div></div>`};
+ let h=`<div class="card"><h2>المتبقي من الجرد والمراجعة — ${esc(D.date)}</h2>
+ <div class="cards">
+  <div class="kpi"><div class="l">كل الأصناف</div><div class="v">${tot}</div></div>
+  <div class="kpi red"><div class="l">⏳ لم تُجرد</div><div class="v">${cnt.todo} <small style="font-size:13px">(${pct(cnt.todo)}%)</small></div></div>
+  <div class="kpi" style="border-color:#e8b923"><div class="l">🔍 جُردت ولم تُراجع</div><div class="v" style="color:#9c6500">${cnt.norev} <small style="font-size:13px">(${pct(cnt.norev)}%)</small></div></div>
+  <div class="kpi green"><div class="l">✔ جُردت وتمت مراجعتها</div><div class="v">${cnt.rev} <small style="font-size:13px">(${pct(cnt.rev)}%)</small></div></div>
+ </div>${bar(cnt.todo,cnt.norev,cnt.rev)}
+ <div style="font-size:12px;color:#555;margin-top:4px">🟩 تمت المراجعة &nbsp; 🟨 جُرد ولم يُراجع &nbsp; ⬜ لم يُجرد</div>
+ ${unassigned?`<p class="neg" style="font-size:13px">⚠ ${unassigned} صنف غير مجرود في تصنيفات غير موزّعة على أحد — وزّعها من «التوزيع والروابط».</p>`:''}</div>
+ <div class="card"><h2>حسب الشخص</h2><table><tr><th>الشخص</th><th>أصنافه</th><th>لم يُجرد</th><th>جُرد ولم يُراجع</th><th>تمت مراجعته</th><th style="width:30%">التقدّم</th></tr>
+ ${per.map(p=>`<tr><td><span class="pill" style="background:${COLORS[p.n-1]}">${p.n}</span> ${esc(p.name)}</td><td class="c">${p.all}</td><td class="c neg" style="font-weight:bold">${p.todo}</td><td class="c" style="color:#9c6500;font-weight:bold">${p.norev}</td><td class="c" style="color:#127a3a;font-weight:bold">${p.rev}</td><td>${bar(p.todo,p.norev,p.rev)}</td></tr>`).join('')}</table></div>
+ <div class="card"><h2>الأصناف</h2><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+  <select id="ms" class="inp"><option value="todo">⏳ لم تُجرد (${cnt.todo})</option><option value="norev">🔍 جُردت ولم تُراجع (${cnt.norev})</option><option value="rev">✔ تمت مراجعتها (${cnt.rev})</option><option value="all">الكل (${tot})</option></select>
+  <select id="mp" class="inp"><option value="">كل الأشخاص</option>${CONFIG.persons.map((p,i)=>`<option value="${i+1}">${i+1}. ${esc(p.name||'الشخص '+(i+1))}</option>`).join('')}<option value="0">غير موزّع</option></select>
+  <select id="mc" class="inp"><option value="">كل التصنيفات</option>${D.cats.map((c,i)=>`<option value="${i}">${esc(c)}</option>`).join('')}</select>
+  <input type="search" id="mq" class="inp" style="flex:1;min-width:180px" placeholder="ابحث برقم الصنف أو اسمه…" value="${esc(MF.q)}">
+  <button class="btn o" id="mref">↻ تحديث</button><button class="btn g" id="mexp">⬇ تصدير القائمة (Excel)</button></div>
+  <div id="mcount" style="font-size:13px;color:#555;margin-bottom:6px"></div>
+  <div style="overflow:auto;max-height:65vh"><table id="mtbl"></table></div></div>`;
+ $('#adminView').innerHTML=h;$('#ms').value=MF.s;$('#mp').value=MF.p;$('#mc').value=MF.c;
+ const vis=()=>{const terms=norm(MF.q.trim()).split(/\s+/).filter(Boolean);return L.filter(o=>(MF.s==='all'||o.st===MF.s)&&(MF.p===''||String(o.pn)===MF.p)&&(MF.c===''||String(o.x[0])===MF.c)&&terms.every(t=>norm(o.code+' '+o.x[3]).includes(t)))};
+ const lbl={todo:'<span class="flag r">لم يُجرد</span>',norev:'<span class="flag">لم يُراجع</span>',rev:'<span class="flag" style="background:#e3f5e9;color:#127a3a">تمت المراجعة</span>'};
+ const pname=n=>n>0&&CONFIG.persons[n-1]?(CONFIG.persons[n-1].name||'الشخص '+n):'غير موزّع';
+ const draw=()=>{const l=vis();$('#mcount').textContent=l.length+' صنف';const lim=l.slice(0,1500);let pc=-1;
+  $('#mtbl').innerHTML='<tr><th>رقم</th><th>الصنف</th><th>الوحدة</th><th>بالنظام</th><th>الحالة</th><th>المسؤول</th><th>الجرد</th><th>المراجعة</th></tr>'+lim.map(o=>{let row='';if(o.x[0]!==pc){pc=o.x[0];row=`<tr><td colspan="8" style="background:#eaf0fb;font-weight:bold;color:var(--navy)">${esc(D.cats[o.x[0]])}</td></tr>`}
+   return row+`<tr><td class="c">${o.code}</td><td>${esc(o.x[3])}</td><td class="c">${esc(o.x[4])}</td><td class="c ${o.x[5]<0?'neg':''}">${fmt(o.x[5])}</td><td class="c">${lbl[o.st]}</td><td style="font-size:12px">${o.pn>0?`<span class="pill" style="background:${COLORS[o.pn-1]}">${o.pn}</span> `:''}${esc(pname(o.pn))}</td><td class="c">${o.e?`<b>${fmt(+o.e.q)}</b>`:''}</td><td style="font-size:12px">${o.st==='rev'?(o.r.s==='ok'?'✓ صحيح':'✎ صحّحها إلى '+fmt(+o.r.q))+' — م'+o.r.n:''}</td></tr>`}).join('')+(l.length>lim.length?`<tr><td colspan="8" class="c">يعرض أول 1500 من ${l.length}</td></tr>`:'')+(l.length?'':'<tr><td colspan="8" class="c" style="padding:18px;color:#666">لا توجد أصناف 👍</td></tr>')};
+ draw();
+ $('#ms').onchange=()=>{MF.s=$('#ms').value;draw()};$('#mp').onchange=()=>{MF.p=$('#mp').value;draw()};$('#mc').onchange=()=>{MF.c=$('#mc').value;draw()};
+ let t;$('#mq').oninput=()=>{clearTimeout(t);t=setTimeout(()=>{MF.q=$('#mq').value;draw()},200)};$('#mref').onclick=()=>renderRemain();
+ $('#mexp').onclick=()=>{const st={todo:'لم يُجرد',norev:'جُرد ولم يُراجع',rev:'تمت المراجعة'};const out=[['رقم الصنف','اسم الصنف','الوحدة','التصنيف','الكمية بالنظام','الحالة','المسؤول','كمية الجرد','المراجعة']];
+  vis().forEach(o=>out.push([+o.code||o.code,o.x[3],o.x[4],D.cats[o.x[0]],o.x[5],st[o.st],pname(o.pn),o.e?+o.e.q:'',o.st==='rev'?(o.r.s==='ok'?'صحيح':'تصحيح إلى '+o.r.q):'']));
+  saveXlsx(out,'المتبقي_'+(MF.s==='todo'?'لم_يجرد':MF.s==='norev'?'لم_يراجع':MF.s==='rev'?'تمت_مراجعته':'الكل')+'_'+today()+'.xlsx','المتبقي',[10,42,10,22,12,14,16,12,20],[0])};
+}
+
 function dlCsv(rows,name){const csv='\ufeff'+rows.map(r=>r.map(v=>{const num=typeof v==='number';v=String(v??'');if(!num&&/^[=+\-@\t\r]/.test(v))v="'"+v;return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=name;a.click();toast('تم التصدير')}
 
@@ -664,7 +717,6 @@ async function pull(){
  setSync('wait','جاري التحميل…');
  let local=null;try{local=JSON.parse(localStorage.getItem(LKEY())||'null')}catch(e){}
  try{const r=await ghGet(`counts/p${P}.json`);COUNTS=r.data||{items:{}};CSHA=r.sha;
-  if(local&&!local.pending&&r.data&&r.data.updated){const L={};for(const c in local.items||{})if((local.items[c].t||'')>r.data.updated)L[c]=local.items[c];if(Object.keys(L).length)local={items:L,pending:true}}
   if(local&&local.pending){mergeInto(COUNTS,local);dirty=true;scheduleSave(300)}else setSync('ok','محفوظ في GitHub ✓')}
  catch(e){if(local){COUNTS=local;dirty=!!local.pending}setSync('err','غير متصل — يُحفظ في الجهاز مؤقتاً')}
  COUNTS.items=COUNTS.items||{};
@@ -680,18 +732,18 @@ async function doSave(keep){
  const me=CONFIG.persons[P-1];
  const payload=()=>({person:P,name:me.name||'',items:COUNTS.items,updated:new Date().toISOString()});
  const msg=`جرد ${me.name||'الشخص '+P}`;
- const fail=e=>{dirty=true;
+ const fail=e=>{
   if(e.auth){setSync('err','المفتاح غير صالح — كلّم المدير');toast('تعذّر الحفظ: المفتاح غير صالح أو منتهي. الإدخالات محفوظة في جهازك.')}
   else if(e.rate){setSync('err','GitHub مشغول — يُحفظ بعد دقيقتين');scheduleSave(120000)}
   else{setSync('err','غير متصل — محفوظ في الجهاز مؤقتاً');scheduleSave(30000)}};
- try{dirty=false;CSHA=await ghPut(`counts/p${P}.json`,payload(),CSHA,msg,keep);lastSaveAt=Date.now();setSync('ok','محفوظ في GitHub ✓')}
- catch(e){dirty=true;
+ try{CSHA=await ghPut(`counts/p${P}.json`,payload(),CSHA,msg,keep);dirty=false;lastSaveAt=Date.now();setSync('ok','محفوظ في GitHub ✓')}
+ catch(e){
   if(e.conflict){try{const r=await ghGet(`counts/p${P}.json`);if(r.data){for(const[c,o]of Object.entries(r.data.items||{})){const m=COUNTS.items[c];if(!m||(o.t||'')>(m.t||''))COUNTS.items[c]=o}}CSHA=r.sha;
-    dirty=false;CSHA=await ghPut(`counts/p${P}.json`,payload(),CSHA,msg,keep);lastSaveAt=Date.now();setSync('ok','محفوظ في GitHub ✓')}catch(e2){fail(e2)}}
+    CSHA=await ghPut(`counts/p${P}.json`,payload(),CSHA,msg,keep);dirty=false;lastSaveAt=Date.now();setSync('ok','محفوظ في GitHub ✓')}catch(e2){fail(e2)}}
   else fail(e);
  }
  saving=false;cacheLocal();
- if(dirty&&!saveT)scheduleSave();if(dirty&&$('#sync').classList.contains('ok'))setSync('wait','فيه إدخال جديد — يُرفع بعد قليل');
+ if(dirty&&!saveT&&!keep)scheduleSave();
 }
 function render(){
  const q=norm($('#q').value.trim()),f=$('#filter').value,terms=q.split(/\s+/).filter(Boolean);
