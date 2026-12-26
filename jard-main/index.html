@@ -327,7 +327,8 @@ function buildXlsx(aoa,sheet,widths,boldRows){
   ['xl/worksheets/sheet1.xml',sh]])}
 function saveXlsx(aoa,name,sheet,widths,boldRows){const b=buildXlsx(aoa,sheet,widths,boldRows),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('تم التصدير')}
 async function ensureCounts(){if(!Object.keys(ALL).length){setSync('wait','جاري التحميل…');await loadAll();setSync('ok','محدّث ✓')}}
-function rawCountedMap(){const m={};CONFIG.persons.forEach((p,i)=>{const its=(ALL[i+1]||{}).items||{};for(const c in its){const e=its[c];if(e.q===''||e.q==null)continue;if(!m[c]||(e.t||'')>(m[c].t||''))m[c]={...e,n:i+1,person:p.name||('الشخص '+(i+1))}}});return m}
+let CAT_OF=null;function catOf(c){if(!CAT_OF){CAT_OF={};D.items.forEach(x=>CAT_OF[x[2]]=x[0])}return CAT_OF[c]}
+function rawCountedMap(){const m={};CONFIG.persons.forEach((p,i)=>{const its=(ALL[i+1]||{}).items||{};for(const c in its){const e=its[c];if(e.q===''||e.q==null)continue;if(!p.cats.includes(catOf(c)))continue;if(!m[c]||(e.t||'')>(m[c].t||''))m[c]={...e,n:i+1,person:p.name||('الشخص '+(i+1))}}});return m}
 function countedMap(){const m=rawCountedMap();const A=(APPR&&APPR.items)||{};for(const c in m){const a=A[c];if(a&&a.d==='ok'&&(a.t||'')>(m[c].t||'')){m[c]={...m[c],q0:m[c].q,q:String(a.q),fixed:true,fixT:a.t}}}return m}
 const today=()=>new Date().toISOString().slice(0,10);
 
