@@ -153,7 +153,7 @@ function fillDays(){const sel=$('#day'),cur=sel.value,c={};items.forEach(it=>{if
  sel.value=cur;$('#dayPick').value=/^\d{4}-/.test(cur)?cur:''}
 const fmt=n=>(Math.round(n*100)/100).toLocaleString('en-US');
 let items=[];
-fetch('data.json?v='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(d=>{D=d;$('#sub').textContent='رصيد النظام بتاريخ '+d.date+' — '+d.items.length+' سطر';
+fetch('data.json?v='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(d=>{D=d;$('#sub').textContent='رصيد النظام: '+d.wh.map((w,i)=>w+' '+((d.dates||[])[i]||d.date)).join(' · ')+' — '+d.items.length+' سطر';
  $('#tabs').innerHTML=d.wh.map((w,i)=>`<button data-w="${i}">${w}</button>`).join('');
  document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{W=+b.dataset.w;init()});
  init()});
