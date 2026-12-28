@@ -353,6 +353,7 @@ async function renderPoints(){
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px">
   <button class="btn g" id="npExpC">⬇ تصدير نقطة الجرد — المجرود فقط</button>
   <button class="btn o" id="npExpA">⬇ تصدير نقطة الجرد — كل الصفوف</button>
+  <button class="btn" id="npExpI">⬇ ملف الاستيراد للنظام (رقم الصنف - اسم الصنف - الوحدة - المخزن - الكمية)</button>
   <button class="btn o" id="npRe">↻ تحديث</button></div>
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
   <input type="search" id="npq" class="inp" style="flex:1;min-width:200px" placeholder="ابحث برقم الصنف أو اسمه…" value="${esc(PF.q)}">
@@ -375,6 +376,9 @@ async function renderPoints(){
  const exp=(onlyCounted)=>{const out=[NP.header];all.forEach(x=>{if(onlyCounted&&!x.c)return;const r=x.r.slice(),hh=!!(x.it&&D.cats[x.it[0]]==='أواني منزلية');out.push([r[0],r[1],r[2],r[3],x.c?+x.c.q:'',r[4],hh?2:1,r[6],r[7],hh?'اواني منزلية':'عام'])});
   saveXlsx(out,`نقطة_الجرد_المخزن_الرئيسي_${onlyCounted?'المجرود':'كامل'}_${today()}.xlsx`,'Sheet',[10,42,12,8,12,20,12,14,14,16])};
  $('#npExpC').onclick=()=>exp(true);$('#npExpA').onclick=()=>exp(false);
+ $('#npExpI').onclick=()=>{const out=[['رقم الصنف','اسم الصنف','الوحدة','المخزن','الكمية']];all.forEach(x=>{if(!x.c)return;const r=x.r;out.push([r[0],r[1],r[2],r[3],+x.c.q])});
+  if(out.length<2){toast('لا توجد أصناف مجرودة');return}
+  saveXlsx(out,`استيراد_نقطة_الجرد_المخزن_الرئيسي_${today()}.xlsx`,'Sheet',[10,42,12,8,12])};
 }
 
 // ================= التكاليف والفروقات =================
