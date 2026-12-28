@@ -170,8 +170,19 @@ async function boot(){
  setSync('wait','جاري الاتصال…');
  try{const c=await ghGet('config.json');CONFIG=c.data||defaultConfig();CONFIG_SHA=c.sha;setSync('ok','متصل ✓')}
  catch(e){setSync('err','تعذّر الاتصال');if(!ADMIN){$('#sub').textContent=e.auth?'المفتاح في الرابط غير صالح أو منتهي — اطلب رابطاً جديداً من المدير':'تعذّر الاتصال بالإنترنت — حدّث الصفحة';return}showSetup((e.auth?'المفتاح غير صالح أو منتهي، أو ليس له صلاحية على المستودع. ':'تعذّر الاتصال بمستودع البيانات. ')+'('+e.message+')');return}
+ if(!ADMIN&&CONFIG.locked){showLocked();return}
  if(ADMIN)adminInit();else if(RV)reviewerInit();else workerInit();
 }
+function showLocked(){
+ try{Object.keys(localStorage).filter(k=>/^jm_(cache_p|rev_)/.test(k)).forEach(k=>localStorage.removeItem(k))}catch(e){}
+ ['workerBar','workerView','adminTabs'].forEach(id=>{const el=$('#'+id);if(el)el.style.display='none'});
+ $('#menuBtn').style.setProperty('display','none','important');
+ $('#sub').textContent='انتهى الجرد — هذا الرابط موقوف';
+ $('#adminView').style.display='block';
+ $('#adminView').innerHTML='<div class="card" style="text-align:center;padding:30px"><h2>انتهى الجرد ✓</h2><p>تم إيقاف روابط الجرد والمراجعة من المدير، ولا يمكن إدخال أو تعديل أي كمية.</p><p>شكراً لكم.</p></div>';
+ setSync('ok','موقوف');
+}
+async function lockedNow(){try{const c=await ghGet('config.json');if(c&&c.data&&c.data.locked){CONFIG=c.data;return true}}catch(e){}return false}
 
 // ---------- setup ----------
 function showSetup(err){
@@ -202,7 +213,10 @@ function renderAdmin(){if(ATAB==='assign')renderAssign();else if(ATAB==='points'
 function renderAssign(){
  const cc=catCount(),tot=[0,0,0,0,0];D.cats.forEach((c,i)=>{const p=personOfCat(i);if(p>=0)tot[p]+=cc[i]||0});
  const un=D.cats.map((c,i)=>i).filter(i=>personOfCat(i)<0&&cc[i]);
- let h=`<div class="card"><h2>الأشخاص الخمسة</h2><div class="persons">`;
+ let h=`<div class="card" style="border:2px solid ${CONFIG.locked?'#c00000':'#127a3a'}"><h2>حالة روابط الأشخاص والمراجعين: ${CONFIG.locked?'<span style="color:#c00000">موقوفة — الجرد منتهي (للمراجعة فقط)</span>':'<span style="color:#127a3a">مفتوحة</span>'}</h2>
+ <p>${CONFIG.locked?'لا يقدر أي شخص أو مراجع يدخل أو يعدّل. صفحة المدير تبقى شغّالة للمراجعة والتصدير.':'الأشخاص والمراجعين يقدرون يدخلون الكميات.'}</p>
+ <button class="btn ${CONFIG.locked?'g':'o'}" id="lockBtn">${CONFIG.locked?'إعادة فتح الروابط':'إيقاف الروابط (إنهاء الجرد)'}</button></div>
+ <div class="card"><h2>الأشخاص الخمسة</h2><div class="persons">`;
  CONFIG.persons.forEach((p,i)=>{h+=`<div class="pc" style="border-color:${COLORS[i]}"><div class="hd"><span class="num" style="background:${COLORS[i]}">${i+1}</span><input class="inp pname" data-i="${i}" placeholder="اسم الشخص ${i+1}" value="${esc(p.name)}"></div>
   <div class="meta">${p.cats.length} تصنيف — <b>${tot[i]}</b> صنف</div>
   <div class="acts"><button class="btn w" data-wa="${i+1}">إرسال واتساب</button><button class="btn o" data-cp="${i+1}">نسخ الرابط</button></div></div>`});
@@ -221,6 +235,7 @@ function renderAssign(){
  document.querySelectorAll('.rname').forEach(e=>e.oninput=()=>{reviewers()[+e.dataset.i].name=e.value;cfgDirty=true});
  document.querySelectorAll('.rp').forEach(e=>e.onchange=()=>{const r=reviewers()[+e.dataset.i],n=+e.value;r.persons=r.persons.filter(x=>x!==n);if(e.checked)r.persons.push(n);r.persons.sort();cfgDirty=true});
  $('#saveCfg2').onclick=saveConfig;
+ $('#lockBtn').onclick=async()=>{CONFIG.locked=!CONFIG.locked;CONFIG.lockedAt=new Date().toISOString();cfgDirty=true;await saveConfig();renderAssign()};
  document.querySelectorAll('[data-rcp]').forEach(b=>b.onclick=async()=>{if(cfgDirty||!CONFIG_SHA)await saveConfig();try{await navigator.clipboard.writeText(rlink(+b.dataset.rcp));toast('تم نسخ رابط المراجع')}catch(e){prompt('انسخ الرابط:',rlink(+b.dataset.rcp))}});
  document.querySelectorAll('[data-rwa]').forEach(b=>b.onclick=async()=>{const w=window.open('about:blank','_blank');if(cfgDirty||!CONFIG_SHA)await saveConfig();const n=+b.dataset.rwa,r=reviewers()[n-1];
   const msg=`السلام عليكم ${r.name||''}\nهذا رابط مراجعة جرد المخزن الرئيسي الخاص فيك:\n${rlink(n)}\nراجع كل صنف مجرود: ✓ إذا الكمية صحيحة، أو «مراجعة» واكتب الكمية الصحيحة. الحفظ تلقائي.`;
@@ -512,6 +527,7 @@ function rvCache(){try{localStorage.setItem(rvKey(),JSON.stringify({items:MYREV.
 function rvSchedule(ms){clearTimeout(rvT);rvT=setTimeout(rvSave,ms==null?4000:ms)}
 async function rvSave(keep){
  clearTimeout(rvT);if(!rvDirty)return;if(rvSaving){if(!keep)rvSchedule(4000);return}
+ if(await lockedNow()){rvDirty=false;showLocked();return}
  rvSaving=true;setSync('wait','جاري الحفظ…');const me=reviewers()[RV-1];
  const payload=()=>({reviewer:RV,name:me.name||'',items:MYREV.items,updated:new Date().toISOString()});
  const msg='مراجعة '+(me.name||'المراجع '+RV);
@@ -736,6 +752,7 @@ function scheduleSave(ms){if(ms!=null){clearTimeout(saveT);saveT=setTimeout(doSa
 async function doSave(keep){
  clearTimeout(saveT);saveT=null;
  if(!dirty)return; if(saving){if(!keep)scheduleSave(5000);return}
+ if(await lockedNow()){dirty=false;showLocked();return}
  saving=true;setSync('wait','جاري الحفظ في GitHub…');
  const me=CONFIG.persons[P-1];
  const payload=()=>({person:P,name:me.name||'',items:COUNTS.items,updated:new Date().toISOString()});
